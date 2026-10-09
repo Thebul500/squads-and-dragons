@@ -4,6 +4,20 @@
 const fs = require("fs");
 const path = require("path");
 
+// Invasion pointsOrder runs Team1 Main -> lane flags -> Team2 Main, then lists the other lanes' clusters ("B1-", "C1-"...).
+// Only the first run is a lane; letter-prefixed leftovers become extra lanes, anything else is dropped.
+function invasionLanes(order, clusters) {
+  const cut = order.findIndex((k, i) => i > 0 && !clusters[k] && /main/i.test(k));
+  if (cut < 0) return [{ n: "Invasion", o: order }];
+  const ends = [order[0], order[cut]], first = order.slice(1, cut), rest = order.slice(cut + 1).filter((k) => clusters[k]);
+  const letter = (k) => (k.match(/^([A-Z])\d+-/) || [])[1];
+  const groups = {};
+  for (const k of rest) (groups[letter(k) || "?"] ||= []).push(k);
+  const extra = rest.length && !groups["?"] && letter(first[0]) && Object.values(groups).every((g) => g.length >= 3) ? groups : {};
+  if (!Object.keys(extra).length) return [{ n: "Invasion", o: [ends[0], ...first, ends[1]] }];
+  return [[letter(first[0]), first], ...Object.entries(extra)].map(([n, g]) => ({ n, o: [ends[0], ...g, ends[1]] }));
+}
+
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "public", "data");
 const API = "https://squadcalc.app/api";
@@ -69,7 +83,7 @@ function zoneRadius(objects, fallback = 5000) {
         }
         const lanes = mode === "RAAS"
           ? Object.values(cp.lanes?.laneObjects || {}).map((x) => ({ n: x.name, o: x.pointsOrder }))
-          : [{ n: "Invasion", o: cp.clusters?.pointsOrder || [] }];
+          : invasionLanes(cp.clusters?.pointsOrder || [], clusters);
         if (!lanes.length || !Object.keys(clusters).length) continue;
         Object.assign(L, { clusters, lanes });
       } else if (mode === "AAS") {
