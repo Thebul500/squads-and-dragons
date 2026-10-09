@@ -31,8 +31,8 @@ function fakeDb() {
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
 async function flushNow(E) { while (E.HOST._flushP) await E.HOST._flushP; clearTimeout(E.HOST._schedT); E.HOST._schedT = null; E.HOST._lastW = 0; await E.HOST.flush(); }
-async function host(db, uid = "gm") {
-  const E = load({ seed: 3 }); E.S.me = { id: uid, isDM: true }; E.NET.db = db; await E.HOST.start(); assert.equal(E.S.isHost, true); return E;
+async function host(db, uid = "gm", map = null) {
+  const E = load({ seed: 3, map }); E.S.me = { id: uid, isDM: true }; E.NET.db = db; await E.HOST.start(); assert.equal(E.S.isHost, true); return E;
 }
 const playerOrders = (db, uid, q, seq = Math.max(...q.map(o => o.seq))) => db.put("orders/" + uid, { v: 3, seq, q, ts: Date.now() });
 const o = (seq, type, params = {}, actor = null, ts = Date.now()) => ({ oid: "o" + seq, seq, type, actor, params, ts });
@@ -218,4 +218,16 @@ test("a hidden host tab renews its lease from orders snapshots, not only from it
   t.after(() => { E.HOST.stop(); E.HOST._renew = null; });
   E.HOST._granted = Date.now(); playerOrders(db, "p1", [o(5, "roll", { expr: "d6" })]); await tick(); assert.equal(renewed, 0, "fresh lease: nothing to do");
   E.HOST._granted = Date.now() - 20000; playerOrders(db, "p1", [o(6, "roll", { expr: "d6" })]); await tick(); assert.ok(renewed >= 1);
+});
+
+test("a new live table opens on a RAAS game; an old v2 board without flags is replaced by one; a v3 table is left alone", async t => {
+  const check = E => { assert.equal(E.S.obj.type, "RAAS"); assert.ok(E.S.obj.chain.length >= 3); assert.equal(E.S.game.map, "gorodok"); assert.equal(E.S.game.mode, "ai");
+    for (const n of [1, 2]) assert.ok([...E.S.units.values()].some(u => u.team === n && u.kind !== "marker"), "team " + n + " has a squad");
+    assert.ok(E.S.roster.gm?.pc, "the owner leads Team 1's squad"); assert.equal(E.S.teams[2].ctl, "ai"); };
+  const a = fakeDb(); const A = await host(a, "gm", "gorodok"); t.after(() => A.HOST.stop()); check(A);
+  await flushNow(A); assert.equal(a.docs.get("dm/state").obj.type, "RAAS");
+  const b = fakeDb(); b.put("game/state", { map: "goosebay", mission: "Advance and Secure", round: 2, tickets: 30, briefing: "HOLD THE RIDGE" });
+  const B = await host(b, "gm", "gorodok"); t.after(() => B.HOST.stop()); check(B); assert.ok(!/RIDGE/.test(B.S.game.briefing), "the old v2 briefing is gone");
+  A.HOST.stop(); const C = await host(a, "gm", "gorodok"); t.after(() => C.HOST.stop());
+  assert.equal(C.S.obj.layer, A.S.obj.layer); assert.equal(C.S.units.size, A.S.units.size, "a restart keeps the running game");
 });

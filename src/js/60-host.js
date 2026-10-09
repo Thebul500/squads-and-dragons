@@ -221,12 +221,13 @@ const HOST = {
       this.fb={}; this.done={}; this.rate={}; this.seenUids=new Set(); this.adminUids=new Set(); this._wreckSeen={}; this._obs={}; this._skew={}; this._snaps={};
       this._slot=st?(st.uslot===1?1:0):1; this._slotJ=null; this._wid=Math.max(0,...[st,u0,u1].map(d=>+d?.wid||0)); // a fresh table writes dm/units first
       if(st){ this.applyDoc(PATHS.state,st); this.applyDoc(PATHS.units,(this._slot?u1:u0)||{units:{}}); this.applyDoc(PATHS.log,lg||{entries:[]}); }
-      else await this.migrateV2();
+      else { await this.migrateV2(); if(S.obj?.type!=="RAAS"){ S.game.map=DEFAULTS.game.map; this._seed=true; } } // a new live table (or an old v2 board with no flags) opens on a RAAS game
       await this._terrain(); // line of sight, fog and the bases need this map's terrain and layers before any order or projection
       S.isHost=true; S.local=false; W.sink=this.sink; W.stack=[]; W.group=null;
       Object.assign(NET.status,{isHost:true,hostId:S.me.id,lastView:Date.now()});
       this._unsub.forEach(f=>f());
       this._unsub=[NET._sub(()=>db.collection(PATHS.orders),s=>this.onOrders(s,false)),NET._sub(()=>db.collection(PATHS.gmOrders),s=>this.onOrders(s,true))];
+      if(this._seed){ this._seed=false; this.seedDemo(true); }
       this._startTicking(); this.markAll();
       NET._ensure(); HOOK.doc("view"); HOOK.doc("net"); this.flush();
     }catch(e){ console.warn("host start failed",e); }
@@ -522,7 +523,7 @@ const HOST = {
   },
 
   /* ---------- solo (§10) ---------- */
-  seedDemo(){
+  seedDemo(live=false){
     S.units=new Map(); S.log=[]; S.ledger=[]; S.game=clone(DEFAULTS.game); S.turn={...clone(DEFAULTS.turn),phaseStart:Date.now()};
     S.teams=clone(DEFAULTS.teams); S.obj=clone(DEFAULTS.obj); S.roster={}; S.layer=null; refreshSmokes();
     W.stack=[]; W.group=null; this.cursors={}; this.fb={}; this.migrated=null; this._wreckSeen={};
@@ -542,9 +543,9 @@ const HOST = {
     const front=gm("gm.front",{})&&S.obj.chain?S.obj.chain[S.obj.own.indexOf(0)]:null; // skip the long walk from the mains
     gm("gm.tickets",{scale:"table"});
     if(!gm("gm.game",{patch:{fog:true}})) W.set("game",{fog:true});
-    W.set("game",{briefing:`Solo game against the AI.${front?` The front line is ${front.n}: take it, then push down the lane. Your FOB and HAB sit on the flag behind you.`:""} Share the artifact with your squad to play live.`,mission:objOn()?"Advance and Secure":S.game.mission});
+    W.set("game",{briefing:`${live?"RAAS against the AI. Both sides push down the lane: take the next flag while you hold your own, and drain the enemy's tickets.":"Solo game against the AI."}${front?` The front line is ${front.n}: take it, then push down the lane. Your FOB and HAB sit on the flag behind you.`:""} ${live?"Players join from the lobby. GM tab, New game… picks another map or layer, more squads, or players on both teams.":"Share the artifact with your squad to play live."}`,mission:objOn()?"Advance and Secure":S.game.mission});
     if(!S.turn.phaseStart) W.set("turn",{phaseStart:Date.now()});
-    W.log({kind:"system",actor:"Narrator",team:null,result:"narration",text:"Solo game ready: your squad against an AI squad",
+    W.log({kind:"system",actor:"Narrator",team:null,result:"narration",text:live?"RAAS game ready: your squad against an AI squad":"Solo game ready: your squad against an AI squad",
       detail:objOn()?`${S.obj.layerName||S.obj.layer}${S.obj.lane?", lane "+S.obj.lane:""}`:"Free play",notes:"Advance the turn from the turn box"});
     W.stack=[]; this.markAll(); this.flush();
   },

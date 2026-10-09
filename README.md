@@ -52,7 +52,7 @@ Every action is an **order**. Players write their orders to their own slot in th
 npm run serve        # builds dist/ and serves it at http://127.0.0.1:8765
 ```
 
-Outside claude.ai there's no shared store, so the page runs a solo game on Gorodok RAAS: you are Team 1's squad leader (and the GM) against an AI squad, starting at the front line with fog of war on. The GM tab's *New game…* sets up any map and layer. Multiplayer, player identities, live cursors and the narrator need the claude.ai artifact runtime.
+Outside claude.ai there's no shared store, so the page runs a solo game on Gorodok RAAS: you are Team 1's squad leader (and the GM) against an AI squad, starting at the front line with fog of war on. The GM tab's *New game…* sets up any map and layer. Multiplayer, player identities, live cursors and the narrator need the claude.ai artifact runtime. A new live table (or one still holding an old v2 board without flags) opens on the same Gorodok RAAS game, with the owner as host, GM and Team 1's squad leader; players join from the lobby.
 
 ## Tests and simulation
 
