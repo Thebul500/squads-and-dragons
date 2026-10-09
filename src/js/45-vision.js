@@ -13,14 +13,15 @@ function spotRange(viewer,target){
   return r;
 }
 function viewersOf(team){ return [...S.units.values()].filter(u=>u.team===team&&u.map===S.game.map&&((isSoldier(u)&&alive(u)&&!u.in)||(u.kind==="vehicle"&&alive(u)&&((u.seats&&Object.values(u.seats).some(Boolean))||(u.pax||[]).length||u.autoCrew)))); }
-// Shots stay visible through the other team's next turn: Team 2's fire (phase 4) would otherwise vanish at Cleanup before Team 1 moves.
-const recentFire = r => r>0&&(r===S.turn.round||(r===S.turn.round-1&&S.turn.phase<=2));
+// Shots stay visible through the other team's next turn: fire in phase 4 would otherwise vanish at Cleanup before that team moves (initiative alternates).
+const recentFire = r => r>0&&(r===S.turn.round||(r===S.turn.round-1&&S.turn.phase<=4));
 /** Set of enemy unit ids that `team` can see right now. */
 function spottedBy(team){
   const seen=new Set(); const viewers=viewersOf(team); const recon=(S.teams[team]?.recon||[]).filter(r=>r.until>=S.turn.round);
   for(const e of S.units.values()){
     if(e.team===team||!e.team||e.map!==S.game.map||e.in||e.status==="dead"&&e.kind!=="vehicle") continue;
     if(e.kind==="marker"){ if(e.mtype==="mine"){ if((e.spotted||{})[team]) seen.add(e.id); continue; } }
+    if(e.kind==="cache"&&(e.spotted||{})[team]){ seen.add(e.id); continue; }
     if(recentFire(e.firedRound)&&viewers.some(v=>dist(v,e)<=(recentFire(e.loudRound)?800:300))){ seen.add(e.id); continue; }
     if(recon.some(r=>dist(r,e)<=r.r)){ seen.add(e.id); continue; }
     for(const v of viewers){ const d=dist(v,e); if(d>spotRange(v,e)) continue; if(lineOfSight(v,e,{ignoreSmoke:VEH[v.vtype]?.thermal}).clear){ seen.add(e.id); break; } }

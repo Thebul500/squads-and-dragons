@@ -23,16 +23,18 @@ function moveUnit(u,to,{gm=false,ai=false}={}){
   const o=phaseOrigin(u); const left=free?1e9:moveLimit(u)-(o.used||0); const d=dist(u,to);
   let dest=to, note="";
   if(d>left){ if(left<=1) return {ok:false,msg:`${label(u)} has no movement left this phase.`}; const k=left/d; dest={x:u.x+(to.x-u.x)*k,y:u.y+(to.y-u.y)*k}; note=` (stopped at the ${Math.round(moveLimit(u))} m limit)`; }
+  if(u.kind==="vehicle"&&!VEH[u.vtype].air&&!gm){ const hit=minesFor(u).filter(mn=>dist(u,mn)>ZONE).map(mn=>({mn,...alongPath(u,dest,mn)})).filter(h=>dist(h,h.mn)<=ZONE).sort((a,b)=>a.t-b.t)[0]; // driving over a mine sets it off: the vehicle stops there (one it starts beside only goes off if it stays near)
+    if(hit&&dist(dest,hit.mn)>ZONE){ dest={x:hit.x,y:hit.y}; note=""; } }
   const moved=dist(u,dest); const p={x:Math.round(dest.x),y:Math.round(dest.y),mv:{r:S.turn.round,p:S.turn.phase,o:o.o,used:(o.used||0)+moved,from:{x:u.x,y:u.y,...(u.kind==="vehicle"?{h:u.heading??null,er:u.evasiveRound??null,eu:u.evasiveUntil??null}:{})}}};
   if(moved>ZONE){ if(isSoldier(u)&&u.cover&&u.cover!=="none") p.cover="none"; if(u.setup) p.setup=false; if(u.overwatch&&!gm) p.overwatch=false; }
   if(u.kind==="vehicle"&&moved>2){ p.heading=Math.round(bearing(u,dest)); if(VEH[u.vtype].evasive&&(p.mv.used>=6*ZONE)){ p.evasiveRound=S.turn.round; p.evasiveUntil=evasiveUntil(u.team); } }
   W.patch(u,p);
   if(u.kind==="vehicle") for(const a of [...S.units.values()].filter(x=>x.in===u.id)) W.patch(a,{x:u.x,y:u.y,map:u.map});
-  const extra=[]; afterMove(u,extra);
+  const extra=[]; afterMove(u,extra,p.mv.from);
   return {ok:true,msg:note,extra};
 }
 // Evasive Driving lasts "until next round": through the other team's next Action phase, whichever team moved.
-function evasiveUntil(team){ const a=team===2?2:4; return (S.turn.phase<a?S.turn.round:S.turn.round+1)*10+a; }
+function evasiveUntil(team){ for(let r=S.turn.round;r<S.turn.round+3;r++) for(const a of [2,4]) if((r>S.turn.round||S.turn.phase<a)&&phaseTeamAt(a,r)!==team) return r*10+a; return 0; }
 function undoMove(u){
   const o=u.mv; if(!o||o.r!==S.turn.round||o.p!==S.turn.phase||!o.from) return {ok:false,msg:"Nothing to undo for this unit this phase."};
   if(u.acted===roundPhase()) return {ok:false,msg:"That unit already acted this phase."};
@@ -41,10 +43,16 @@ function undoMove(u){
   if(u.kind==="vehicle") for(const a of [...S.units.values()].filter(x=>x.in===u.id)) W.patch(a,{x:back.x,y:back.y});
   return {ok:true};
 }
+// The point of segment a→b nearest p, with t its fraction of the way along.
+function alongPath(a,b,p){ const dx=b.x-a.x, dy=b.y-a.y, L=dx*dx+dy*dy, t=L?clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/L,0,1):0; return {t,x:a.x+dx*t,y:a.y+dy*t}; }
+const minesFor = u => [...S.units.values()].filter(x=>x.kind==="marker"&&x.mtype==="mine"&&x.team!==u.team&&x.map===u.map);
+// Where along its move (from → where it is now) `u` first came within `rng` of `ow` and in its sight, or null.
+function sightOnPath(ow,from,u,rng){ const n=Math.max(1,Math.ceil(dist(from,u)/ZONE));
+  for(let i=1;i<=n;i++){ const t=i/n, q={...u,x:from.x+(u.x-from.x)*t,y:from.y+(u.y-from.y)*t}; if(dist(ow,q)<=rng&&lineOfSight(ow,q).clear) return {x:q.x,y:q.y}; } return null; }
 const AWR_ROLLS = {rp:"",seen:new Set()}; // host memory, never stored on a unit (that would show the mine's owner who came near)
-function afterMove(u,extra){
-  // AT mines: enemy vehicles ending a move within 10 m set one off.
-  if(u.kind==="vehicle"&&!VEH[u.vtype].air) for(const mn of [...S.units.values()].filter(x=>x.kind==="marker"&&x.mtype==="mine"&&x.team!==u.team&&x.map===u.map&&dist(x,u)<=ZONE)){
+function afterMove(u,extra,from){
+  // AT mines: an enemy vehicle within 10 m sets one off (moveUnit stops a vehicle at the first mine on its path).
+  if(u.kind==="vehicle"&&!VEH[u.vtype].air) for(const mn of minesFor(u).filter(x=>dist(x,u)<=ZONE)){
     const out=applyDamage(null,u,"4d10",{w:{ignoreArmor:true,cls:"explosive"}}); W.del(mn);
     W.log({kind:"attack",actor:"AT mine",team:mn.team,result:"crit",text:`${label(u)} hits an AT mine`,detail:out,notes:"Mines ignore Armor"}); extra.push("mine");
   }
@@ -54,11 +62,14 @@ function afterMove(u,extra){
     const rp=roundPhase(), k=mn.id+"|"+u.id; if(AWR_ROLLS.rp!==rp){ AWR_ROLLS.rp=rp; AWR_ROLLS.seen.clear(); } if(AWR_ROLLS.seen.has(k)) continue; AWR_ROLLS.seen.add(k);
     const c=rollCheck(u,{stat:"AWR",dc:14,redo:false}); if(c.ok){ W.patch(mn,{spotted:{...(mn.spotted||{}),[u.team]:true}}); W.log({kind:"check",actor:label(u),team:u.team,result:"success",text:`${label(u)} spots an AT mine at ${gridRef(mn.x,mn.y)}`,detail:c.detail,notes:""}); extra.push("spotted"); }
   }
-  // Overwatch: the first enemy to move into a watcher's sector draws fire.
-  if(u.status!=="dead"&&(isSoldier(u)||u.kind==="vehicle")) for(const ow of [...S.units.values()].filter(x=>x.overwatch&&x.team!==u.team&&alive(x)&&x.map===u.map&&!x.in&&(x.kind!=="vehicle"||crewIn(x,"gunner")||x.autoCrew))){
-    const w=weaponOf(ow); if(!w||!(w.ammoLeft>0)) continue; if(dist(ow,u)>w.rng*ZONE) continue; if(!lineOfSight(ow,u).clear) continue;
-    W.log({kind:"system",actor:label(ow),team:ow.team,result:"narration",text:`${label(ow)} fires from overwatch at ${label(u)}`,detail:"",notes:""});
-    attack(ow,u,{overwatchShot:true}); W.patch(ow,{overwatch:false}); extra.push("overwatch"); if(!alive(u)) break;
+  spotCaches(); // an enemy cache in sight gets marked
+  // Overwatch: the first enemy to move into a watcher's sector draws fire, also one that only crosses it. A player's watcher never fires at a GM-hidden mover: its log would name it.
+  if(u.status!=="dead"&&(isSoldier(u)||u.kind==="vehicle")) for(const ow of [...S.units.values()].filter(x=>x.overwatch&&x.team!==u.team&&(!u.secret||x.secret)&&alive(x)&&x.map===u.map&&!x.in&&(x.kind!=="vehicle"||crewIn(x,"gunner")||x.autoCrew))){
+    const w=weaponOf(ow); if(!w||!(w.ammoLeft>0)) continue; const at=sightOnPath(ow,from||u,u,w.rng*ZONE); if(!at) continue;
+    const top=S.log[0]?.id; W.log({kind:"system",actor:label(ow),team:ow.team,result:"narration",text:`${label(ow)} fires from overwatch at ${label(u)}`,detail:"",notes:""});
+    attack(ow,u,{overwatchShot:true,at}); W.patch(ow,{overwatch:false}); extra.push("overwatch");
+    if(ow.secret) for(const e of S.log){ if(e.id===top) break; if(e.team==null||e.team===ow.team) e.secret=true; } // a hidden watcher's shot is GM-only, like its own orders
+    if(!alive(u)) break;
   }
 }
 /* ---------- boarding ---------- */
@@ -104,11 +115,13 @@ function repair(u,v){
   W.log({kind:"check",actor:label(u),team:u.team,result:amt?"success":"fail",text:amt?`${label(u)} repairs ${label(v)} +${amt} HP (${hp}/${v.maxHp}, ${vstate(v)})`:`${label(u)} can't get the repair done under fire`,detail,notes:u.role==="crew"?"Crewman: 2 HP per round":"Engineer: 1 HP per round"});
   return {ok:true};
 }
-function restock(u){ const it=newLoadout(u.role); W.patch(u,{ammo:it,needReload:false}); }
+// An ammo bag carries ammo, grenades and bandages: it doesn't refill another bag, medkits, mines or C4 (those need a crate or truck).
+const BAG_SKIPS = ["ammobag","medkit","atmine","c4"];
+function restock(u,{bag=false}={}){ const it=newLoadout(u.role); if(bag) for(const k of BAG_SKIPS) if(k in it) it[k]=u.ammo?.[k]??0; W.patch(u,{ammo:it,needReload:false}); }
 function resupplyFrom(src,tgt){
   if(!isSoldier(tgt)||tgt.team!==src.team) return {ok:false,msg:"Pick a teammate."};
   if(dist(posOf(src),posOf(tgt))>ZONE) return {ok:false,msg:"Get within 10 m."};
-  restock(tgt); return {ok:true};
+  restock(tgt,{bag:true}); return {ok:true};
 }
 const supplySources = (team,pt) => [...S.units.values()].filter(x=>x.team===team&&x.map===S.game.map&&((x.kind==="vehicle"&&x.vtype==="truck"&&x.status!=="dead"&&(x.cargo||0)>0&&dist(x,pt)<=20)||(x.kind==="marker"&&x.mtype==="fob"&&(x.supply||0)>0&&dist(x,pt)<=BUILD.fob.r)));
 function spendSupply(team,pt,n){ for(const s of supplySources(team,pt)){ const have=s.kind==="vehicle"?s.cargo:s.supply; if(have>=n){ W.patch(s,s.kind==="vehicle"?{cargo:have-n}:{supply:have-n}); return true; } } return false; }
@@ -128,7 +141,8 @@ function build(u,kind,pt){
   if(kind==="fob"){
     const truck=[...S.units.values()].find(x=>x.kind==="vehicle"&&x.vtype==="truck"&&x.team===team&&x.status!=="dead"&&dist(x,pt)<=20&&(x.cargo||0)>=B.cost);
     if(!truck) return {ok:false,msg:`A FOB needs a logistics truck within 20 m carrying at least ${B.cost} supply.`};
-    const nearFob=[...S.units.values()].find(x=>x.kind==="marker"&&x.mtype==="fob"&&x.map===S.game.map&&dist(x,pt)<m.excl);
+    const vis=new Set(visibleUnits(team).map(x=>x.id)); // FOBs the builder's side can't see don't count: the refusal would range them
+    const nearFob=[...S.units.values()].find(x=>x.kind==="marker"&&x.mtype==="fob"&&x.map===S.game.map&&vis.has(x.id)&&dist(x,pt)<m.excl);
     if(nearFob) return {ok:false,msg:`Too close to another FOB (${Math.round(dist(nearFob,pt))} m). FOBs need ${m.excl} m between them on this map.`};
     for(const n of [1,2]){ const mn=mainOf(n); if(mn&&dist(mn,pt)<mn.r+(n===team?0:300)) return {ok:false,msg:n===team?"Can't build a FOB inside your main.":"Too close to the enemy main."}; }
     const stock=truck.cargo-B.cost; W.patch(truck,{cargo:0});
@@ -152,6 +166,7 @@ function placeMine(u,pt){
   if(u.role!=="eng") return {ok:false,msg:"Only Combat Engineers place AT mines."};
   if(!(u.ammo?.atmine>0)) return {ok:false,msg:"No AT mines left."};
   if(dist(posOf(u),pt)>ZONE) return {ok:false,msg:"Place the mine within 10 m of yourself."};
+  if([...S.units.values()].some(v=>v.kind==="vehicle"&&v.team!==u.team&&!v.secret&&v.status!=="dead"&&v.map===S.game.map&&!VEH[v.vtype].air&&dist(v,pt)<=ZONE)) return {ok:false,msg:"A mine goes on a vehicle's path, not under it. Use C4."};
   const am={...u.ammo}; am.atmine--; W.patch(u,{ammo:am});
   W.add({id:rid(),kind:"marker",mtype:"mine",team:u.team,map:S.game.map,x:Math.round(pt.x),y:Math.round(pt.y),spotted:{}});
   W.log({kind:"system",actor:label(u),team:u.team,priv:true,result:"narration",text:`${label(u)} places an AT mine`,detail:"",notes:"Hidden from the enemy until spotted (DC 14 AWR)"}); return {ok:true};
@@ -175,7 +190,7 @@ function spawnPoints(team,sq){
     if(x.mtype==="rally"&&(!sq||x.sq===sq)) pts.push({id:x.id,n:label(x),x:x.x,y:x.y}); }
   return pts;
 }
-const habBlocked = h => [...S.units.values()].some(e=>isSoldier(e)&&e.team!==h.team&&alive(e)&&onMap(e)&&dist(e,h)<=50);
+const habBlocked = h => [...S.units.values()].some(e=>isSoldier(e)&&e.team!==h.team&&!e.secret&&alive(e)&&onMap(e)&&dist(e,h)<=50); // a GM-hidden squad doesn't give itself away
 function freshSoldier(base){ const hp=maxHpFor(base); return {...base,hp,maxHp:hp,supp:0,cover:"none",status:"active",bleed:null,bleedLeft:3,bleeding:false,stabilized:false,ammo:newLoadout(base.role),needReload:false,setup:false,overwatch:false,in:null,seat:null,struck:false,used:base.used||{}}; }
 function respawn(u,pointId){
   if(u.status!=="dead") return {ok:false,msg:`${label(u)} isn't dead.`};
@@ -183,7 +198,7 @@ function respawn(u,pointId){
   const pt=spawnPoints(u.team,u.sq).find(p=>p.id===pointId)||spawnPoints(u.team,u.sq)[0]; if(!pt) return {ok:false,msg:"Your team has no spawn point: a main, a HAB, or your squad's Rally Point."};
   const f=freshSoldier(u); W.patch(u,{...f,x:Math.round(pt.x)+die(16)-8,y:Math.round(pt.y)+die(16)-8,map:S.game.map,mv:null,acted:null});
   W.ledger(u.team,"tickets",-1,"respawn");
-  W.log({kind:"system",actor:label(u),team:u.team,result:"narration",text:`${label(u)} respawns at ${pt.n}`,detail:"",notes:"−1 ticket"}); return {ok:true};
+  W.log({kind:"system",actor:label(u),team:u.team,...(u.secret?{secret:true}:{}),result:"narration",text:`${label(u)} respawns at ${pt.n}`,detail:"",notes:"−1 ticket"}); return {ok:true};
 }
 function npcSoldier(team,role,tier,sq,ft,x,y,name){ return freshSoldier({id:rid(),kind:"npc",role,tier,team,sq,ft,faction:fac(S.teams[team].f),map:S.game.map,x:Math.round(x),y:Math.round(y),name}); }
 function spawnSquad(team,tier,at,{secret=false}={}){
@@ -216,6 +231,6 @@ function syncPool(team,{fresh=false}={}){ const T=S.teams[team]; if(!T) return; 
 function unwreck(v){ const T=S.teams[v.team]; if(!T||!v.pool) return; const w=[...(T.wrecks||[])]; let i=w.findIndex(x=>x.id===v.id); if(i<0) i=w.map(x=>x.name).lastIndexOf(v.pool);
   if(i>=0){ w.splice(i,1); W.set("teams",{[v.team]:{...T,wrecks:w}}); } syncPool(v.team); }
 // Wrecks come back into the pool once their respawn timer is up: Cleanup frees those due next round, so "respawns round N" is deployable in round N.
-function returnWrecks(lines){ for(const n of [1,2]){ const T=S.teams[n], R=S.turn.round+1; const ready=(T.wrecks||[]).filter(w=>w.at<=R); if(!ready.length) continue;
-  const used={...(T.used||{})}; for(const w of ready){ used[w.name]=Math.max(0,(used[w.name]||0)-1); lines.push(`${teamTag(n)}: ${w.name} is back in the pool`); }
+function returnWrecks(say=()=>{}){ for(const n of [1,2]){ const T=S.teams[n], R=S.turn.round+1; const ready=(T.wrecks||[]).filter(w=>w.at<=R); if(!ready.length) continue;
+  const used={...(T.used||{})}; for(const w of ready){ used[w.name]=Math.max(0,(used[w.name]||0)-1); say(n,`${w.name} is back in the pool`); }
   W.set("teams",{[n]:{...T,used,wrecks:(T.wrecks||[]).filter(w=>w.at>R)}}); } }

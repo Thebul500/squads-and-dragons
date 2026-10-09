@@ -105,9 +105,10 @@ const EVENTS = ["Friendly fire incident","Enemy reinforcement","Supply drop","We
 const CAP_STEP = 25;
 const TABLE_SIDE = 70;          // add: "table" tickets = layer tickets x (larger side's soldiers / this)
 const TABLE_TC = .625;          // add: TC layers carry 400 tickets to RAAS's 250 (longer matches); table scale brings them to RAAS size
+const TABLE_DEF = .62;           // add: Invasion and Destruction defenders carry 4-5x the attackers' tickets (an hour at 50 a side); table scale cuts them to this share
 const team0 = () => ({f:"USA",u:"USA_LO_AirAssault",ctl:"players",start:{tickets:250,supply:10,cp:2},epoch:1,used:{},wrecks:[]});
 const DEFAULTS = {
-  game:{map:"gorodok",mode:"gm",type:"free",mission:"Skirmish",briefing:"",events:EVENTS,suppDecay:2,flagTickets:20,freeMove:false,fog:false,ticketScale:"layer",turnSeconds:0,npcRespawn:true,minutesPerRound:2,scene:1,hostNote:""},
+  game:{map:"gorodok",mode:"gm",type:"free",mission:"Skirmish",briefing:"",events:EVENTS,suppDecay:2,flagTickets:20,freeMove:false,fog:false,ticketScale:"layer",turnSeconds:0,npcRespawn:true,minutesPerRound:2,scene:1,hostNote:"",autoPhase:true},
   turn:{round:1,phase:0,phaseStart:0},
   teams:{1:team0(),2:{...team0(),f:"RGF",u:"RGF_LO_CombinedArms",ctl:"gm"}},
   obj:{type:"free"},

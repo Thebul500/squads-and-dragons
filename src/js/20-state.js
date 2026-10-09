@@ -70,7 +70,9 @@ function defense(u,{ignoreCover}={}){
 }
 function vstate(u){ if(u.kind!=="vehicle"||!u.maxHp) return "OPERATIONAL"; if(u.status==="dead") return "DESTROYED"; const f=u.hp/u.maxHp; return f<=.25?"CRITICAL":f<=.5?"DAMAGED":"OPERATIONAL"; }
 function moveLimit(u){ if(u.kind==="vehicle"){ const v=VEH[u.vtype]; const st=vstate(u); return v.spd*ZONE*(st==="DAMAGED"||st==="CRITICAL"?.5:1); } return MOVE_ZONES*ZONE; }
-const phaseTeam = () => PHASES[S.turn.phase]?.[2]||0;
+// add: initiative alternates, Team 1 first in odd rounds and Team 2 in even ones (a fixed order won ~14 points more for Team 1 in simulate.js)
+const phaseTeamAt = (ph,r=S.turn.round) => { const t=PHASES[ph]?.[2]||0; return t&&r%2===0?3-t:t; };
+const phaseTeam = () => phaseTeamAt(S.turn.phase);
 const phaseKind = () => PHASES[S.turn.phase]?.[3]||"";
 const roundPhase = () => `${S.turn.round}:${S.turn.phase}`;
 function teamSoldiers(n){ return [...S.units.values()].filter(u=>isSoldier(u)&&u.team===n&&u.status!=="dead"); }

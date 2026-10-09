@@ -58,15 +58,16 @@ function attack(att,tgt,opts={}){
   if(tgt.status==="dead") return {ok:false,msg:`${label(tgt)} is already ${isSoldier(tgt)?"dead":"destroyed"}.`};
   if(att.kind==="vehicle"){ const vw=VEH[att.vtype].w[w.key]; if(vw.once&&att.mainShot===S.turn.round) return {ok:false,msg:"The main gun fires once per round."};
     if(VEH[att.vtype].oneWeapon&&att.weaponRound&&att.weaponRound.r===S.turn.round&&att.weaponRound.i!==w.key) return {ok:false,msg:"Attack helicopters use one weapon system per round."}; }
-  const sh=shooterFor(att); const d=dist(sh.pos,tgt); const rng=w.rng*ZONE;
+  const P=opts.at?{...tgt,x:opts.at.x,y:opts.at.y}:tgt; // opts.at: where the target was when it drew the shot (an overwatch crossing)
+  const sh=shooterFor(att); const d=dist(sh.pos,P); const rng=w.rng*ZONE;
   if(d>rng*2) return {ok:false,msg:`${label(tgt)} is ${Math.round(d)} m away; ${w.n} reaches ${rng} m (${rng*2} m at Disadvantage).`};
   const notes=[...sh.notes,`${Math.round(d)} m`,w.n]; let adv=false, dis=false;
   if(d>rng){ dis=true; notes.push("beyond listed range: disadvantage"); }
-  const los=lineOfSight({...sh.pos},tgt,{eyeA:sh.eye,ignoreSmoke:VEH[att.vtype]?.thermal}); if(!los.clear&&!w.indirect){ dis=true; notes.push(`no line of sight (${los.by}): disadvantage`); }
+  const los=lineOfSight({...sh.pos},P,{eyeA:sh.eye,ignoreSmoke:VEH[att.vtype]?.thermal}); if(!los.clear&&!w.indirect){ dis=true; notes.push(`no line of sight (${los.by}): disadvantage`); }
   const called=w.key==="dmr"&&d>5*ZONE; const def=defense(tgt,{ignoreCover:called});
   if(tgt.cover==="hard"&&isSoldier(tgt)&&!tgt.in){ if(called) notes.push("Called Shot ignores cover"); else if(w.indirect) notes.push("arcing shot ignores hard-cover disadvantage"); else { dis=true; notes.push("hard cover: disadvantage"); } }
   if(w.key==="dmr"&&d<=3*ZONE){ dis=true; notes.push("Marksman weak at close range"); }
-  if(flankedBy(att,tgt)){ adv=true; notes.push("flanking: advantage"); }
+  if(flankedBy(att,P)){ adv=true; notes.push("flanking: advantage"); }
   if((tgt.calledBy||{})[att.team]===S.turn.round){ adv=true; notes.push("spotter call-out: advantage"); }
   if(att.kind==="vehicle"&&att.callRound===S.turn.round){ adv=true; notes.push("commander call: advantage"); }
   if(!att.in&&isSoldier(att)&&heliEyes(att.team,tgt)){ adv=true; notes.push("Eyes in the Sky: advantage"); }
@@ -102,13 +103,21 @@ function afterFire(att,tgt,w){ const p={firedRound:S.turn.round}; if(w.loud||VEH
 // Open-topped vehicles (truck, LUV, technical, TD) leave their riders exposed to blasts and suppression.
 const exposed = o => o.map===S.game.map&&(!o.in||!!VEH[vehOf(o)?.vtype]?.open);
 function backblast(att,tgt){ const a=posOf(att); const b=bearing(tgt,a); const behind={x:a.x+Math.sin(b*Math.PI/180)*ZONE,y:a.y-Math.cos(b*Math.PI/180)*ZONE};
-  const hit=[...S.units.values()].filter(o=>isSoldier(o)&&o.id!==att.id&&o.status!=="dead"&&onMap(o)&&dist(o,behind)<=ZONE);
-  return hit.length?"backblast: "+hit.map(o=>`${label(o)} ${applyDamage(att,o,"2d6",{w:{cls:"explosive"}})}`).join(", "):""; }
-/** Area damage around a point (frag, HE, rockets, strikes). */
-function blast(src,center,dice,radius,{w,crit,halveHard=true,skip=null}={}){
+  const hit=[...S.units.values()].filter(o=>isSoldier(o)&&o.id!==att.id&&o.status!=="dead"&&onMap(o)&&dist(o,behind)<=ZONE); if(!hit.length) return "";
+  const {seen,unseen}=areaSplit(att.team,hit), dmg=o=>applyDamage(att,o,"2d6",{w:{cls:"explosive"}}); unseenLog("Caught in a backblast",unseen.map(o=>[o,dmg(o)]));
+  return seen.length?"backblast: "+seen.map(o=>`${label(o)} ${dmg(o)}`).join(", "):""; }
+// Area effects name only the victims the acting side can see. The others' share goes to their own side (the GM's for hidden units),
+// so a blind blast or sweep can't find them.
+function areaSplit(team,victims){ if(!team||!victims.length||typeof visibleUnits!=="function") return {seen:victims,unseen:[]};
+  const s=new Set(visibleUnits(team).map(u=>u.id)); return {seen:victims.filter(o=>s.has(o.id)),unseen:victims.filter(o=>!s.has(o.id))}; }
+function unseenLog(text,parts){ const by=new Map(); for(const [o,t] of parts){ const k=o.secret?0:o.team; if(!by.has(k)) by.set(k,[]); by.get(k).push(`${label(o)}: ${t}`); }
+  for(const [k,d] of by) W.log({kind:"attack",actor:"",...(k?{team:k,priv:true}:{secret:true}),result:"hit",text,detail:d.join(" · "),notes:""}); }
+/** Area damage around a point (frag, HE, rockets, strikes). Hard cover halves it, except for indirect fire arcing over the cover. */
+function blast(src,center,dice,radius,{w,crit,halveHard=!w?.indirect,skip=null,seer=src?.team}={}){
   const victims=[...S.units.values()].filter(o=>(isSoldier(o)||o.kind==="vehicle"||o.kind==="cache")&&o.status!=="dead"&&(o.in?isSoldier(o)&&o.in!==skip&&exposed(o):o.map===S.game.map)&&dist(posOf(o),center)<=radius);
-  if(!victims.length) return "no one in the blast";
-  return victims.map(o=>`${label(o)}: ${applyDamage(src,o,dice,{w,crit,halve:halveHard&&o.cover==="hard"&&isSoldier(o)})}`).join(" · ");
+  const {seen,unseen}=areaSplit(seer,victims), dmg=o=>applyDamage(src,o,dice,{w,crit,halve:halveHard&&o.cover==="hard"&&isSoldier(o)});
+  unseenLog(`Caught in a blast at ${gridRef(center.x,center.y)}`,unseen.map(o=>[o,dmg(o)]));
+  return seen.length?seen.map(o=>`${label(o)}: ${dmg(o)}`).join(" · "):"no one seen in the blast";
 }
 /** Apply damage and every state change that follows (downed, killed, bleeding, vehicle states, wrecks, caches). */
 function applyDamage(src,tgt,dice,{w={},crit=false,halve=false}={}){
@@ -132,7 +141,7 @@ function applyDamage(src,tgt,dice,{w={},crit=false,halve=false}={}){
 function destroyVehicle(v){
   const V=VEH[v.vtype]; W.patch(v,{status:"dead",hp:0}); const parts=["DESTROYED"];
   const cost=S.game.ticketScale==="sheet"?V.tickets:(v.tvalue||V.tickets); W.ledger(v.team,"tickets",-cost,`${v.name||V.n} destroyed`); parts.push(`−${cost} tickets`);
-  if(V.explode) parts.push("explodes: "+blast(null,v,V.explode,20,{w:{cls:"explosive"},skip:v.id})); // those still aboard aren't caught here: they take it once, as they're thrown clear
+  if(V.explode) parts.push("explodes: "+blast(null,v,V.explode,20,{w:{cls:"explosive"},skip:v.id,seer:other(v.team)})); // those still aboard aren't caught here: they take it once, as they're thrown clear
   for(const u of [...S.units.values()].filter(o=>o.in===v.id)){
     W.patch(u,{in:null,seat:null,x:v.x+die(16)-8,y:v.y+die(16)-8,map:v.map});
     if(V.crash==="kill"){ W.patch(u,{hp:0,status:"dead",deadRound:S.turn.round}); W.ledger(u.team,"tickets",-1,"death"); parts.push(`${label(u)} killed in the crash`); }
@@ -150,7 +159,8 @@ function addWreck(v){ const T=S.teams[v.team]; if(!T||!v.pool) return null; cons
 function applySupp(att,tgt,clsKey,hit,mult=1,radius){
   const c=SUPP[clsKey]||SUPP.rifle; const r=radius??c.r; const hits=[];
   const victims=[...S.units.values()].filter(o=>isSoldier(o)&&o.status==="active"&&exposed(o)&&o.id!==att.id&&(c.all||o.team!==att.team)&&(o.id===tgt.id?(!hit||r>0):(r>0&&dist(posOf(o),tgt)<=r)));
-  for(const o of victims){ const cur=o.supp||0; const add=Math.min(c.pts*mult,Math.max(0,c.cap-cur)); if(add>0){ W.patch(o,{supp:cur+add}); hits.push(`${label(o)} +${add}`); } }
+  const seen=new Set(areaSplit(att.team,victims).seen);
+  for(const o of victims){ const cur=o.supp||0; const add=Math.min(c.pts*mult,Math.max(0,c.cap-cur)); if(add>0){ W.patch(o,{supp:cur+add}); if(seen.has(o)) hits.push(`${label(o)} +${add}`); } }
   return hits.length?`${c.n} suppression: ${hits.join(", ")}`:"";
 }
 /** Automatic Rifleman Suppressive Fire: a zone, no to-hit roll; +1 Suppression, +2 on a failed DC 12 GRT save. */
@@ -158,9 +168,10 @@ function suppressiveFire(att,pt){
   const w=weaponOf(att,"autorifle"); if(!w||!(w.ammoLeft>0)) return {ok:false,msg:"No automatic rifle ammo left."};
   if(dist(posOf(att),pt)>w.rng*ZONE) return {ok:false,msg:`That zone is beyond the automatic rifle's ${w.rng*ZONE} m.`};
   const vic=[...S.units.values()].filter(o=>isSoldier(o)&&o.status==="active"&&exposed(o)&&o.team!==att.team&&dist(posOf(o),pt)<=15);
-  const parts=vic.map(o=>{ const save=rollCheck(o,{stat:"GRT",dc:12,scope:"suppression",redo:{k:"supp",n:"Suppression save"}}); const add=save.ok?1:2; W.patch(o,{supp:(o.supp||0)+add}); return `${label(o)} +${add} (save ${save.total})`; });
+  const {seen,unseen}=areaSplit(att.team,vic), sv=o=>{ const save=rollCheck(o,{stat:"GRT",dc:12,scope:"suppression",redo:{k:"supp",n:"Suppression save"}}); const add=save.ok?1:2; W.patch(o,{supp:(o.supp||0)+add}); return `+${add} (save ${save.total})`; };
+  const parts=seen.map(o=>`${label(o)} ${sv(o)}`); unseenLog(`Under suppressive fire at ${gridRef(pt.x,pt.y)}`,unseen.map(o=>[o,sv(o)]));
   spend(att,w); afterFire(att,pt,w);
-  W.log({kind:"attack",actor:label(att),team:att.team,result:"hit",text:`${label(att)} lays down suppressive fire at ${gridRef(pt.x,pt.y)}`,detail:parts.join(" · ")||"no enemies in that zone",notes:"No to-hit roll"});
+  W.log({kind:"attack",actor:label(att),team:att.team,result:"hit",text:`${label(att)} lays down suppressive fire at ${gridRef(pt.x,pt.y)}`,detail:parts.join(" · ")||"no enemies seen in that zone",notes:"No to-hit roll"});
   return {ok:true};
 }
 function throwGrenade(att,pt,key){

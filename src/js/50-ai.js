@@ -4,8 +4,9 @@
  * Deterministic for a seeded RNG (units are taken in insertion order; RNG only rotates candidate rings).
  */
 const AI = (()=>{
-  const COHESION = 40;          // add: squad members end their moves within this of their SL (m)
-  const FORM_R = 14;            // add: formation ring around the SL (m)
+  const COHESION = 55;          // add: squad members end their moves within this of their SL (m)
+  const FORM_R = 26;            // add: formation ring around the SL (m), wide enough that one 25 m strike can't take the whole squad
+  const SPREAD = 12, SPREAD_W = 1.5;   // add: score penalty per friendly soldier within SPREAD m of a point
   const MEM_ROUNDS = 2;         // add: last-seen positions are kept this many rounds
   const FLANK_DEG = 90;         // add: flank bearing offset from the main friendly contact (flankedBy needs 90°, contract floor 60°)
   const FLANK_START = 350;      // add: attack squads swing to the flank inside this distance of the goal (m)
@@ -13,10 +14,12 @@ const AI = (()=>{
   const FLANK_ON = 35;          // add: within this many degrees of the flank bearing, assault straight in
   const CANDS = 8;              // add: candidate points scored per move
   const EXPO_ATK = 2.5, EXPO_DEF = 5, EXPO_VEH = 8;   // add: score per known enemy with line of sight to a point
+  const ASSAULT_R = 250, EXPO_ASSAULT = 1;              // add: attack squads this close to their goal commit to it and weigh exposure less
+  const STALL_ROUNDS = 2;       // add: an attack squad that hasn't gained 20 m on its goal in this many rounds goes in regardless of exposure
   const SHOOT_BONUS = 3;        // add: score bonus for a point with a shot on a known enemy
   const THREAT_INF = 250, THREAT_VEH = 400;            // add: reach of a known enemy soldier / vehicle (m)
   const CLUSTER = 15;           // add: AR suppression and frag cluster radius (m), as the sheet's zone + adjacent
-  const STRIKE_CLUSTER = 25, STRIKE_N = 3, STRIKE_SAFE = 45;   // add: support strike cluster radius, size, friendly safety (m)
+  const STRIKE_CLUSTER = 20, STRIKE_N = 3, STRIKE_SAFE = 45;   // add: support strike cluster radius (the strike radius), size, friendly safety (m)
   const RALLY_MIN = 150, RALLY_MAX = 450;               // add: SL drops the rally when the goal is this far ahead (m)
   const VEH_STAND = .5;         // add: armed vehicles hold at this fraction of their longest weapon range from the goal
   const DROP_DIST = 150;        // add: transports unload this far short of the goal (m)
@@ -25,6 +28,7 @@ const AI = (()=>{
   const FOB_SPACE = 600;        // add: no new FOB when a friendly one is this close to the engineer (m)
   const RESPAWN_TICKETS = 2;    // add: AI soldiers respawn only while tickets stay above this
   const SEARCH_HIT = 30;        // add: a Destruction search point counts as swept within this (m)
+  const HUNT_R = 150;           // add: defenders seen within this of a cache zone's centre (or inside it) draw the search there (m)
   const DEF_SHARE = 1/3;        // add: share of squads on defense when there is both something to take and something to hold
   const DEFAULT_CA = ["Artillery barrage","Recon drone"];
 
@@ -54,9 +58,9 @@ const AI = (()=>{
 
   /* ---------- memory and knowledge ---------- */
   function tm(team){
-    const M=api.mem[team]||(api.mem[team]={lastSeen:{},roles:{},goals:{},visited:{},key:null,round:0});
+    const M=api.mem[team]||(api.mem[team]={lastSeen:{},roles:{},goals:{},visited:{},prog:{},key:null,round:0});
     const key=`${S.game.map}|${S.obj?.type||""}|${S.obj?.layer||""}|${S.obj?.lane||""}`;
-    if(M.key!==key||S.turn.round<M.round){ M.lastSeen={}; M.roles={}; M.goals={}; M.visited={}; M.key=key; }
+    if(M.key!==key||S.turn.round<M.round){ M.lastSeen={}; M.roles={}; M.goals={}; M.visited={}; M.prog={}; M.key=key; }
     M.round=S.turn.round; return M;
   }
   // With fog off a player sees every non-secret enemy on the map, so the AI does too; with fog on, only what its team spots.
@@ -106,8 +110,12 @@ const AI = (()=>{
     else if(objOn()&&O.type==="Destruction"&&O.phases){
       if(team===O.defender){ for(const c of C.own) if(c.kind==="cache"&&c.status!=="dead"&&c.phase===O.phase) out.push({key:"c"+c.id,x:c.x,y:c.y,r:40,n:label(c),kind:"defend"}); }
       else if(C.caches.length){ for(const c of C.caches) out.push({key:"c"+c.id,x:c.x,y:c.y,r:25,n:label(c),kind:"attack",cache:c.id}); }
-      else { const polys=[], seen=new Set(); for(const c of O.phases[O.phase]||[]){ const k=JSON.stringify(c.poly); if(!seen.has(k)){ seen.add(k); polys.push(c.poly); } }
-        polys.forEach((poly,i)=>{ const pts=poly.map(([x,y])=>({x,y})); const m=ctr(pts);
+      else { const polys=[], seen=new Set(), ph=O.phases[O.phase]||[], dead=[...S.units.values()].filter(x=>x.kind==="cache"&&x.phase===O.phase&&x.status==="dead"&&x.map===S.game.map);
+        const done=k=>ph.every(c=>JSON.stringify(c.poly)!==k||dead.some(d=>dist(d,c)<=2)); // every cache there is destroyed: nothing left to find
+        ph.forEach(c=>{ const k=JSON.stringify(c.poly); if(!seen.has(k)){ seen.add(k); if(!done(k)) polys.push({poly:c.poly,i:seen.size-1}); } });
+        polys.forEach(({poly,i})=>{ const pts=poly.map(([x,y])=>({x,y})); const m=ctr(pts);
+          const near=C.foes.filter(e=>isSoldier(e)&&(pointInPoly(e,poly)||dist(e,m)<=HUNT_R)); // the defenders guard their caches: search where they are
+          if(near.length) out.push({key:`p${O.phase}-${i}-e`,...ctr(near),r:SEARCH_HIT,kind:"attack",search:true,hot:true});
           out.push({key:`p${O.phase}-${i}`,...m,r:SEARCH_HIT,kind:"attack",search:true});
           pts.forEach((v,j)=>out.push({key:`p${O.phase}-${i}-${j}`,...toward(v,m,dist(v,m)*.35),r:SEARCH_HIT,kind:"attack",search:true})); }); }
     }
@@ -129,7 +137,7 @@ const AI = (()=>{
     const M=tm(team); const sqs=squads(team); const roles={}, goals={}, by={};
     for(const s of sqs) by[s.sq]=s;
     // sweep: mark reached search points, recycle when every point is swept
-    for(const s of sqs){ const a=anchorOf(s); if(!a) continue; for(const g of C.goals) if(g.search&&dist(a,g)<=SEARCH_HIT) M.visited[g.key]=1; }
+    for(const s of sqs){ const a=anchorOf(s); if(!a) continue; for(const g of C.goals) if(g.search&&!g.hot&&dist(a,g)<=SEARCH_HIT) M.visited[g.key]=1; }
     let atk=C.goals.filter(g=>g.kind==="attack"&&!(g.search&&M.visited[g.key])); const def=C.goals.filter(g=>g.kind==="defend");
     if(!atk.length&&C.goals.some(g=>g.search)){ M.visited={}; atk=C.goals.filter(g=>g.kind==="attack"); }
     const live=sqs.filter(s=>s.lead);
@@ -142,8 +150,8 @@ const AI = (()=>{
     const taken={};
     for(const s of live){ const a=anchorOf(s); const isDef=defs.has(s.sq); const pool=isDef?defOrder:atk; if(!pool.length){ roles[s.sq]="hold"; continue; }
       roles[s.sq]=isDef?"defend":"attack";
-      let g=pool.find(x=>x.key===M.goals[s.sq]);
-      if(!g){ const free=pool.filter(x=>!taken[x.key]); const from=free.length?free:pool;
+      const hot=isDef?[]:pool.filter(x=>x.hot); let g=pool.find(x=>x.key===M.goals[s.sq]); if(g&&hot.length&&!g.hot) g=null;
+      if(!g){ const base=hot.length?hot:pool, free=base.filter(x=>!taken[x.key]); const from=free.length?free:base;
         g=isDef?from[0]:from.reduce((b,x)=>dist(a,x)<dist(a,b)?x:b,from[0]); }
       taken[g.key]=(taken[g.key]||0)+1; goals[s.sq]=g; }
     M.roles=roles; M.goals=Object.fromEntries(Object.entries(goals).map(([k,g])=>[k,g.key]));
@@ -179,7 +187,7 @@ const AI = (()=>{
     const mk=c=>{ let q=inMap(c); if(dist(p,q)>B*.98) q=toward(p,q,B*.98); return c.stay?{...p,stay:true}:q; };
     const ok=(c,lead)=>(!lead||dist(c,lead)<=leash)&&(!veh||C.mines.every(m=>dist(m,c)>ZONE*1.5))&&!(C.away&&dist(c,C.away)<C.away.r+30);
     let cands=raw.map(mk).filter(c=>ok(c,anchor)); if(!cands.length) cands=raw.map(mk).filter(c=>ok(c,null)); if(!cands.length) return null;
-    const crowd=c=>C.own.some(o=>o.id!==u.id&&!o.in&&(isSoldier(o)?alive(o):o.kind==="vehicle"&&o.status!=="dead")&&dist(o,c)<4)?1:0;
+    const crowd=c=>(C.own.some(o=>o.id!==u.id&&!o.in&&o.kind==="vehicle"&&o.status!=="dead"&&dist(o,c)<4)?1:0)+(veh?0:SPREAD_W*C.own.filter(o=>o.id!==u.id&&isSoldier(o)&&!o.in&&alive(o)&&dist(posOf(o),c)<SPREAD).length);
     const eT=elevation(T.x,T.y); let best=null, bs=Infinity;
     for(const c of cands){ const x=exposure(u,c,C);
       const s=expo*x.n-(x.shot&&!veh?SHOOT_BONUS:0)+dist(c,D)/10-(elevation(c.x,c.y)-eT)*.1+crowd(c)+(c.stay&&u.setup?-2:0);
@@ -211,7 +219,9 @@ const AI = (()=>{
       if(d){ const to=rnd(toward(p,d,Math.max(0,dist(p,d)-4))); return dist(to,p)>=2?to:null; } }
     const lead=sq&&s?.lead?S.units.get(s.lead.id):null; const isLead=!lead||lead.id===u.id;
     if(u.role==="mg"&&u.setup&&C.threats.some(e=>dist(e,p)<=WEAPONS.gpmg.rng*ZONE)&&(isLead||dist(p,posOf(lead))<=COHESION*1.5)) return null;
-    if(isLead) return pickPoint(u,leadDest(u,C,A,g,role),C,{expo});
+    if(isLead){ let e=expo; if(role==="attack"&&g){ const M=tm(u.team), d=dist(p,g), pr=M.prog[sq]; if(!pr||pr.g!==g.key||d<pr.d-20) M.prog[sq]={g:g.key,d,r:S.turn.round};
+      e=S.turn.round-M.prog[sq].r>=STALL_ROUNDS?0:d<=ASSAULT_R?EXPO_ASSAULT:expo; }
+      return pickPoint(u,leadDest(u,C,A,g,role),C,{expo:e}); }
     const a=posOf(lead);
     if(u.role==="eng"&&role==="defend"&&(u.ammo?.atmine||0)>0){ const mp=minePoint(g,C); if(mp&&dist(a,mp)<=80) return pickPoint(u,mp,C,{anchor:a,leash:90,expo}); }
     const mates=s.units.filter(x=>alive(x)&&x.id!==lead.id); const i=Math.max(0,mates.findIndex(x=>x.id===u.id)), n=Math.max(1,mates.length);
@@ -362,7 +372,8 @@ const AI = (()=>{
       if(cl&&cl.n>=STRIKE_N&&si>=0&&!C.own.some(o=>(isSoldier(o)&&o.status!=="dead"&&!o.in||o.kind==="vehicle"&&o.status!=="dead")&&dist(posOf(o),cl.at)<=STRIKE_SAFE))
         add(85+cl.n*5,ord("support",u,{asset:si,...rnd(cl.at)}));
       const ri=list.findIndex(n=>/recon|uav|drone/i.test(n)); const g=A.goals[u.sq||0];
-      if(ri>=0&&g&&!C.fresh.length&&res(C.team,"cp")>=2&&A.roles[u.sq||0]==="attack"&&dist(p,g)<=400&&!(S.teams[C.team]?.recon||[]).some(r=>r.until>=S.turn.round)) add(20,ord("support",u,{asset:ri,...rnd(g)})); }
+      const hunt=objOn()&&S.obj.type==="Destruction"&&S.obj.attacker===C.team&&!C.caches.length; // no cache found yet: the drone looks for one
+      if(ri>=0&&g&&(!C.fresh.length||hunt)&&res(C.team,"cp")>=(hunt?1:2)&&A.roles[u.sq||0]==="attack"&&dist(p,g)<=400&&!(S.teams[C.team]?.recon||[]).some(r=>r.until>=S.turn.round)) add(hunt?60:20,ord("support",u,{asset:ri,...rnd(g)})); }
     // AR suppressive fire on clusters
     if(u.role==="ar"&&(u.ammo?.autorifle||0)>0){ const cl=cluster(inf.filter(e=>dist(e,p)<=WEAPONS.autorifle.rng*ZONE+CLUSTER),CLUSTER);
       if(cl&&cl.n>=2){ const at=dist(p,cl.at)<=WEAPONS.autorifle.rng*ZONE?cl.at:toward(p,cl.at,WEAPONS.autorifle.rng*ZONE-1); add(15*cl.n,ord("suppress",u,rnd(at))); } }
@@ -410,9 +421,8 @@ const AI = (()=>{
     if(u.status!=="dead"||!isSoldier(u)||S.turn.round<(u.deadRound??0)+2||t<=0||(t<=RESPAWN_TICKETS&&!last)) return null;
     const pts=spawnPoints(C.team,u.sq); if(!pts.length) return null;
     const safe=pt=>!C.threats.some(e=>dist(e,pt)<=60); const g=A.goals[u.sq||0];
-    const rally=pts.find(pt=>S.units.get(pt.id)?.mtype==="rally"&&safe(pt));
-    const habs=pts.filter(pt=>S.units.get(pt.id)?.mtype==="hab"&&safe(pt)).sort((a,b)=>g?dist(a,g)-dist(b,g):0);
-    const pt=rally||habs[0]||pts.find(x=>x.id==="main")||pts[0];
+    const fwd=pts.filter(pt=>/^(rally|hab)$/.test(S.units.get(pt.id)?.mtype)&&safe(pt)).sort((a,b)=>g?dist(a,g)-dist(b,g):(S.units.get(b.id).mtype==="rally")-(S.units.get(a.id).mtype==="rally")); // the rally or HAB nearest the squad's goal
+    const pt=fwd[0]||pts.find(x=>x.id==="main")||pts[0];
     return ord("respawn",u,{point:pt.id});
   }
 

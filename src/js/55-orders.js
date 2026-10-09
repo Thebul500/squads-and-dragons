@@ -28,7 +28,7 @@ const ORD = (()=>{
   const NO=msg=>({ok:false,msg}), OK=(msg="")=>({ok:true,msg});
   const RALLY_OVERRUN=50;      // add: enemies this close overrun a rally (same radius as habBlocked)
   const RALLY_RANGE=20, RALLY_OFFSET=12, TRUCK_R=20, ENLIST_JITTER=15, DEPLOY_JITTER=20, RING=18;
-  const RECON_R=300, STRIKE_R=25, STRIKE_SUPP_R=40, STRIKE_DICE="3d6"; // v2's support numbers, kept
+  const RECON_R=300, STRIKE_R=20, STRIKE_SUPP_R=40, STRIKE_DICE="3d6"; // add: support numbers (the sheet gives none); a barrage hits like the Artillery vehicle's 3d6 over 20 m
   const AIR_ASSET=/F\/A|Hornet|Apache|Cobra|helicopter|Su-|J-|jet|gun run|rocket strike|Typhoon|Harrier|A-10/i, RECON_ASSET=/recon|uav|drone/i;
   const SOLDIER_W=["rifle","sidearm","autorifle","gpmg","dmr","glhe","lat","hat"], THROWN=["frag","smoke","glsmoke"];
   const OVER_OK=["join","roll","check"];
@@ -114,8 +114,8 @@ const ORD = (()=>{
       for(const [team,secret] of [[1,false],[2,false],[0,true]]){ const own=lines.priv.filter(x=>secret?x.secret:!x.secret&&x.team===team); if(!own.length) continue;
         W.log({kind:"system",actor:"Cleanup",...(team?{team,tt:team}:{}),...(secret?{secret:true}:{}),result:"narration",text:secret?"Hidden units":teamTag(team),detail:own.map(x=>x.text).join(" · "),notes:`Round ${r} Cleanup`}); }
       W.log({kind:"system",actor:"Cleanup",result:"narration",text:`Round ${r+1} begins`,detail:lines.pub.join(" · ")||`Suppression decays by ${S.game.suppDecay}.`,notes:""}); }
-    else { W.set("turn",{phase:ph+1,phaseStart:Date.now()}); const P=PHASES[ph+1];
-      W.log({kind:"system",actor:"Turn",result:"narration",text:`${P[2]?teamTag(P[2])+" ":""}${P[0]}`,detail:P[1],notes:`Round ${r}`}); }
+    else { W.set("turn",{phase:ph+1,phaseStart:Date.now()}); const P=PHASES[ph+1], pt=phaseTeamAt(ph+1);
+      W.log({kind:"system",actor:"Turn",result:"narration",text:`${pt?teamTag(pt)+" ":""}${P[0]}`,detail:P[1],notes:`Round ${r}`}); }
     return OK(); }});
   // Sides lock once the battle is under way (and while you have a soldier on the other side): a switch would hand over the enemy's view and NPCs.
   function sideWhy(ctx,team){ if(ctx.admin) return null;
@@ -163,8 +163,13 @@ const ORD = (()=>{
   def("check",{label:"Skill check",actor:"soldier",tgt:"form",anyStatus:true,ps:{stat:"e:"+STATS.map(s=>s[0]).join("|"),dc:"i",adv:"b?",dis:"b?",label:"s80?"},
     pre:u=>u.status==="dead"?`${label(u)} is dead.`:null,
     run:(u,p)=>{ if(p.dc<1||p.dc>40) return NO("The DC must be 1–40."); const c=skillCheck(u,p.stat,p.dc,{adv:p.adv,dis:p.dis,label:p.label||undefined}); return OK(c.ok?"Success.":"Failure."); }});
+  // A rerolled attack is the same shot taken again: in the shooter's Action phase, at a target it could still attack.
+  function redoWhy(u,ctx){ const R=u.lastFail?.redo; if(R?.k!=="attack") return null; if(!canActNow(u)) return "Reroll an attack during your Action phase.";
+    const a=S.units.get(R.a), t=S.units.get(R.t), w=a&&weaponOf(a,R.w); if(!a||!w||(a.id!==u.id&&crewIn(a,"gunner")?.id!==u.id)||(a.kind==="vehicle"&&a.status==="dead")) return "That weapon isn't in your hands any more.";
+    if(a.id===u.id){ const c=closed(u); if(c) return c; } if(!t) return "The target is gone."; const tw=tgtWhy(a,t,ctx); if(tw) return tw;
+    return dist(shooterFor(a).pos,t)>w.rng*ZONE*2?`${label(t)} is out of range now.`:null; }
   def("reroll",{label:"Versatile reroll",actor:"pc",role:["rifle"],
-    pre:u=>u.used?.versatile?"Versatile is spent for this scene.":!(u.lastFail&&u.lastFail.round===S.turn.round)?"No failed check to reroll this round.":null,
+    pre:(u,ctx)=>first(active(u),u.used?.versatile?"Versatile is spent for this scene.":null,!(u.lastFail&&u.lastFail.round===S.turn.round)?"No failed check to reroll this round.":null,redoWhy(u,ctx)),
     run:u=>{ const lf=u.lastFail, R=lf.redo; W.patch(u,{used:{...(u.used||{}),versatile:true},lastFail:null});
       const c=rollCheck(u,{stat:lf.stat,dc:lf.dc,adv:lf.adv,dis:lf.dis,scope:lf.scope||undefined,extra:lf.extra||0,label:lf.label||undefined,redo:false});
       const what=R?.n||lf.label||STATS.find(s=>s[0]===lf.stat)[1]+" check", out=c.ok&&R?versatileRedo(u,R,c.r.value===20):"";
@@ -183,7 +188,7 @@ const ORD = (()=>{
     const pt=phaseTeam(); return !S.game.freeMove&&pt&&pt!==team?"Deploy in the Orders phase or during your team's phases.":null;
   }
   def("deploy",{label:"Deploy vehicle",ps:{team:"team",name:"s80",x:"n?",y:"n?"},pre:(u,ctx,p)=>deployWhy(ctx,p.team),run:(u,p,ctx)=>{
-    const fob=units().find(x=>x.kind==="marker"&&x.mtype==="fob"&&x.front&&x.team===p.team&&x.map===S.game.map); // a front start moves the vehicle park up with the soldiers
+    const fwd=units().filter(x=>x.kind==="marker"&&(x.mtype==="fob"||x.mtype==="hab")&&x.front&&x.team===p.team&&x.map===S.game.map), fob=fwd.find(x=>x.mtype==="fob")||fwd[0]; // a front start moves the vehicle park up with the soldiers (its HAB if the FOB is gone)
     const xy=ctx.admin&&p.x!=null, base=fob||baseOf(p.team); const at=xy?inMap(p):jit(base||center(),DEPLOY_JITTER);
     const r=deployVehicle(p.team,p.name,at); if(!r.ok) return r;
     if(S.teams[p.team].ctl!=="players") W.patch(r.v,{autoCrew:true});
@@ -193,8 +198,9 @@ const ORD = (()=>{
   /* movement and posture */
   def("move",{label:"Move",actor:"unit",phase:"move",cost:"free",ps:{x:"n",y:"n"},tgt:"point",
     pre:u=>first(isSoldier(u)?active(u):vOK(u),onFoot(u),u.kind==="vehicle"&&!crewIn(u,"driver")&&!u.autoCrew?`${label(u)} needs a driver.`:null,!S.game.freeMove&&moveBudgetLeft(u)<=1?`${label(u)} has no movement left this phase.`:null),
-    run:(u,p,ctx)=>{ const seen=S.game.fog&&!ctx.ai?spottedBy(u.team):null; const r=moveUnit(u,{x:p.x,y:p.y},{ai:!!ctx.ai}); if(!r.ok) return r; const ex=r.extra||[];
-      if(seen&&[...spottedBy(u.team)].some(id=>!seen.has(id))) ex.push("spotted");
+    run:(u,p,ctx)=>{ const shown=()=>new Set(visibleUnits(u.team).filter(x=>x.team&&x.team!==u.team).map(x=>x.id)); // what the mover's side is shown: never GM-hidden units
+      const seen=S.game.fog&&!ctx.ai?shown():null; const r=moveUnit(u,{x:p.x,y:p.y},{ai:!!ctx.ai}); if(!r.ok) return r; const ex=r.extra||[];
+      if(seen&&[...shown()].some(id=>!seen.has(id))) ex.push("spotted");
       if(ex.length&&u.mv) W.patch(u,{mv:{...u.mv,from:null}}); // drawing fire, hitting a mine or spotting something new can't be undone
       return {ok:true,msg:[(r.msg||"").trim(),ex.includes("mine")&&"Hit an AT mine!",ex.includes("overwatch")&&"Drew overwatch fire!"].filter(Boolean).join(" "),extra:ex}; }});
   def("undoMove",{label:"Undo move",actor:"unit",phase:"move",cost:"free",
@@ -311,7 +317,8 @@ const ORD = (()=>{
     W.patch(u,{auraRound:S.turn.round,auraUsed:[]}); W.log({kind:"system",actor:label(u),team:u.team,result:"narration",text:`${label(u)} takes command`,detail:`Allies within ${EARSHOT} m get +1 on their next roll this round`,notes:""}); return OK(); }});
   def("rally",{label:"Rally Point",actor:"soldier",role:["sl"],phase:"own",cost:"free",ps:{x:"n?",y:"n?"},tgt:"point",pre:u=>first(active(u),onFoot(u),u.used?.rally?"The Rally Point is spent for this mission.":null),run:(u,p)=>{
     const at=inMap(p.x!=null?p:{x:u.x+RALLY_OFFSET,y:u.y+RALLY_OFFSET}); if(dist(u,at)>RALLY_RANGE) return NO(`Place the Rally Point within ${RALLY_RANGE} m of ${label(u)}.`);
-    const e=units().find(o=>isSoldier(o)&&o.team&&o.team!==u.team&&alive(o)&&onMap(o)&&dist(o,at)<=RALLY_OVERRUN); if(e) return NO(`Enemies within ${RALLY_OVERRUN} m. The Rally Point can't go down here.`);
+    const vis=new Set(visibleUnits(u.team).map(x=>x.id)); // enemies the SL's side can't see don't count: a free refusal would sweep for them
+    const e=units().find(o=>isSoldier(o)&&o.team&&o.team!==u.team&&vis.has(o.id)&&alive(o)&&onMap(o)&&dist(o,at)<=RALLY_OVERRUN); if(e) return NO(`Enemies within ${RALLY_OVERRUN} m. The Rally Point can't go down here.`);
     for(const old of units().filter(x=>x.kind==="marker"&&x.mtype==="rally"&&x.team===u.team&&x.sq===u.sq)) W.del(old);
     W.add({id:rid(),kind:"marker",mtype:"rally",team:u.team,sq:u.sq,map:S.game.map,x:at.x,y:at.y,name:"Rally "+u.sq});
     W.patch(u,{used:{...(u.used||{}),rally:true}});
@@ -321,13 +328,16 @@ const ORD = (()=>{
     const cost=assetCost(a,u.team), cp=res(u.team,"cp"); if(cp<cost) return NO(`Not enough Command Points (${cp} left, ${cost} needed).`);
     const pt={x:p.x,y:p.y}, notes=[`−${cost} CP`];
     if(RECON_ASSET.test(a)){ const T=S.teams[u.team]; W.set("teams",{[u.team]:{...T,recon:[...(T.recon||[]).filter(r=>r.until>=S.turn.round),{x:Math.round(pt.x),y:Math.round(pt.y),r:RECON_R,until:S.turn.round+1}]}});
-      W.ledger(u.team,"cp",-cost,a); W.log({kind:"system",actor:label(u),team:u.team,result:"success",text:`${a} is up over ${gridRef(pt.x,pt.y)}`,detail:`Reveals enemies within ${RECON_R} m until the end of next round`,notes:notes.join(" · ")}); return OK(); }
+      spotCaches(); W.ledger(u.team,"cp",-cost,a); W.log({kind:"system",actor:label(u),team:u.team,result:"success",text:`${a} is up over ${gridRef(pt.x,pt.y)}`,detail:`Reveals enemies within ${RECON_R} m until the end of next round`,notes:notes.join(" · ")}); return OK(); }
     const out=blast(u,pt,STRIKE_DICE,STRIKE_R,{w:{cls:"explosive"}}); const s=applySupp(u,{...pt,id:"strike"},"explosive",false,1,STRIKE_SUPP_R); if(s) notes.push(s);
     W.ledger(u.team,"cp",-cost,a); W.patch(u,{firedRound:S.turn.round,loudRound:S.turn.round});
     W.log({kind:"attack",actor:label(u),team:u.team,result:"crit",text:`${a} hits ${gridRef(pt.x,pt.y)}`,detail:`${STRIKE_DICE} within ${STRIKE_R} m → ${out}`,notes:notes.join(" · ")}); return OK(); }});
 
   /* GM */
-  const GAME_SPEC={map:"e:"+MAPS.map(m=>m.id).join("|")+"?",mode:"e:"+Object.keys(MODES).join("|")+"?",type:"e:"+Object.keys(GAMETYPES).join("|")+"?",mission:"s80?",briefing:"s2000?",suppDecay:"i?",flagTickets:"i?",freeMove:"b?",fog:"b?",ticketScale:"e:layer|sheet?",turnSeconds:"i?",npcRespawn:"b?",minutesPerRound:"n?",hostNote:"s200?"};
+  // A side handed to the AI or the GM lets go of its players (they'd be locked out of the new game, seeing that side's view), except one whose soldier is still on it.
+  function unroster(){ const q={}; for(const [id,r] of Object.entries(S.roster||{})) if(r&&r.team&&S.teams[r.team]?.ctl!=="players"&&!units().some(x=>x.kind==="pc"&&x.owner===id&&x.team===r.team)) q[id]=null;
+    if(Object.keys(q).length) W.set("roster",q); }
+  const GAME_SPEC={map:"e:"+MAPS.map(m=>m.id).join("|")+"?",mode:"e:"+Object.keys(MODES).join("|")+"?",type:"e:"+Object.keys(GAMETYPES).join("|")+"?",mission:"s80?",briefing:"s2000?",suppDecay:"i?",flagTickets:"i?",freeMove:"b?",fog:"b?",ticketScale:"e:layer|sheet?",turnSeconds:"i?",npcRespawn:"b?",minutesPerRound:"n?",hostNote:"s200?",autoPhase:"b?"};
   const RANGES={suppDecay:[0,10],flagTickets:[0,1000],turnSeconds:[0,3600],minutesPerRound:[.5,60]};
   def("gm.game",{label:"Game settings",ps:{patch:"o"},run:(u,p,ctx)=>{
     const raw=p.patch, bad=Object.keys(raw).find(k=>!(k in GAME_SPEC)&&k!=="events"); if(bad) return NO(`${bad} isn't a game setting.`);
@@ -338,7 +348,7 @@ const ORD = (()=>{
     if(!Object.keys(q).length) return NO("Nothing to change.");
     const mapChanged=q.map!=null&&q.map!==S.game.map; if(mapChanged) Object.assign(q,{type:"free",over:null});
     W.set("game",q);
-    if(q.mode) W.set("teams",{1:{...S.teams[1],ctl:"players"},2:{...S.teams[2],ctl:q.mode==="pvp"?"players":q.mode}});
+    if(q.mode){ W.set("teams",{1:{...S.teams[1],ctl:"players"},2:{...S.teams[2],ctl:q.mode==="pvp"?"players":q.mode}}); unroster(); }
     if(mapChanged){ setObj({type:"free"}); syncLayer(); refreshSmokes(); }
     W.log({kind:"system",actor:"GM",result:"narration",text:mapChanged?`The battle moves to ${curMapMeta(q.map).name}`:"GM updates the game settings",detail:Object.keys(q).filter(k=>k!=="over").join(", "),notes:""}); return mapChanged?{...OK(),noEnd:true}:OK(); }}); // a new map is a new battle: the old tickets don't end it
   def("gm.team",{label:"Team settings",ps:{team:"team",patch:"o"},run:(u,p)=>{
@@ -348,10 +358,10 @@ const ORD = (()=>{
     else if(q.f!=null) np.u=defaultUnit(np.f)||T.u;
     if(q.ctl!=null){ if(!["players","gm","ai"].includes(q.ctl)) return NO("Control is players, gm or ai."); np.ctl=q.ctl; }
     if(np.f!==T.f||np.u!==T.u){ np.used={}; np.wrecks=[]; }
-    W.set("teams",{[p.team]:np});
+    W.set("teams",{[p.team]:np}); if(np.ctl!==T.ctl) unroster();
     W.log({kind:"system",actor:"GM",result:"narration",text:`${teamTag(p.team)}: ${facName(np.f)}`,detail:[d?.[np.u]?.n||np.u,np.ctl==="ai"?"AI":np.ctl==="gm"?"GM":"players"].join(" · "),notes:""}); return OK(); }});
   // A new battle starts at round 1: round stamps on the units left on the board are cleared or rebased, and the pools recounted.
-  const STAMPS=["mv","acted","firedRound","loudRound","firedOnRound","callRound","auraRound","auraUsed","evasiveRound","evasiveUntil","mainShot","weaponRound","calledBy","lastFail","struck"];
+  const STAMPS=["mv","acted","firedRound","loudRound","firedOnRound","callRound","auraRound","auraUsed","evasiveRound","evasiveUntil","mainShot","weaponRound","calledBy","lastFail","struck","medkitScene"];
   function newBattle(teams){ const R0=S.turn.round;
     for(const x of units()){ const q={}; for(const k of STAMPS) if(x[k]!=null) q[k]=null; if(isSoldier(x)&&x.used&&Object.keys(x.used).length) q.used={}; // a new mission: the Rally Point and once-per-scene kit are back
       if(x.deadRound!=null) q.deadRound=x.deadRound-R0+1; if(x.kind==="marker"&&x.until!=null) q.until=x.until-R0+1;
@@ -385,7 +395,7 @@ const ORD = (()=>{
   // Layer tickets are sized for Squad's 50-a-side; table scale shrinks them by the larger side's strength so a few squads still finish.
   def("gm.tickets",{label:"Table tickets",ps:{scale:"e:table|layer"},run:(u,p)=>{
     const L=S.layer&&S.obj.layer===S.layer.id?S.layer:null, n=Math.max(...[1,2].map(t=>teamSoldiers(t).length)), k=p.scale==="table"?clamp(n/TABLE_SIDE,.1,1):1, teams={};
-    for(const t of [1,2]){ const T=S.teams[t], base=(L?.t?.[t-1]??DEFAULTS.teams[t].start.tickets)*(p.scale==="table"&&L?.mode==="TC"?TABLE_TC:1); teams[t]={...T,start:{...T.start,tickets:Math.max(10,Math.round(base*(arch(T.f)==="mil"?1.1:1)*k-(res(t,"tickets")-T.start.tickets)))}}; }
+    for(const t of [1,2]){ const T=S.teams[t], def=L?.mode==="Invasion"?2:L?.mode==="Destruction"?S.obj.defender:0, base=(L?.t?.[t-1]??DEFAULTS.teams[t].start.tickets)*(p.scale==="table"?(L?.mode==="TC"?TABLE_TC:1)*(t===def?TABLE_DEF:1):1); teams[t]={...T,start:{...T.start,tickets:Math.max(10,Math.round(base*(arch(T.f)==="mil"?1.1:1)*k-(res(t,"tickets")-T.start.tickets)))}}; }
     W.set("teams",teams); W.log({kind:"system",actor:"GM",result:"narration",text:`Tickets ${res(1,"tickets")} / ${res(2,"tickets")}`,detail:p.scale==="table"?`Table scale: ${n} soldiers a side out of Squad's ${TABLE_SIDE}`:"Layer tickets",notes:""}); return OK(); }});
   def("gm.spawn",{label:"Spawn",ps:{what:"e:npc|squad|marker|vehicle|cache",team:"team0",x:"n",y:"n",role:"e:"+Object.keys(ROLES).join("|")+"?",tier:"e:"+Object.keys(TIERS).join("|")+"?",
       mtype:"e:"+Object.keys(MARKERS).join("|")+"?",vtype:"e:"+Object.keys(VEH).join("|")+"?",count:"i?",secret:"b?",name:"s32?"},run:(u,p)=>{
@@ -418,9 +428,9 @@ const ORD = (()=>{
     if(q.tier&&u.kind==="npc"){ const mx=TIERS[q.tier].hp; q.maxHp=mx; if(q.hp==null) q.hp=Math.min(u.hp??mx,mx); }
     if(isSoldier(u)){
       const st=q.status??(q.hp!=null?(q.hp<=0&&u.status==="active"?"downed":q.hp>0&&u.status==="downed"?"active":null):null);
-      if(st==="downed"&&u.status!=="downed"){ const b=u.bleedLeft??3; Object.assign(q,{status:"downed",hp:0,bleed:b,bleedLeft:b,stabilized:q.stabilized??false,bleeding:false,cover:"none",setup:false,overwatch:false}); }
+      if(st==="downed"&&u.status!=="downed"){ const b=u.status==="dead"?3:u.bleedLeft??3; Object.assign(q,{status:"downed",hp:0,bleed:b,bleedLeft:b,stabilized:q.stabilized??false,bleeding:false,cover:"none",setup:false,overwatch:false}); }
       else if(st==="dead"&&u.status!=="dead"){ freeSeat(u); Object.assign(q,{status:"dead",hp:0,deadRound:S.turn.round,bleed:0,bleedLeft:0,bleeding:false,in:null,seat:null}); }
-      else if(st==="active"&&u.status!=="active"){ Object.assign(q,{status:"active",hp:Math.max(1,q.hp??1),bleed:null,stabilized:false}); }
+      else if(st==="active"&&u.status!=="active"){ Object.assign(q,{status:"active",hp:Math.max(1,q.hp??1),bleed:null,stabilized:false,...(u.status==="dead"?{bleedLeft:3}:{})}); }
     } else if(u.kind==="vehicle"||u.kind==="cache"){
       if(q.status==="downed") return NO("Vehicles and caches are active or destroyed.");
       if(q.status==null&&q.hp!=null) q.status=q.hp>0?"active":"dead";
@@ -429,7 +439,7 @@ const ORD = (()=>{
     }
     const moved=q.team!=null&&q.team!==u.team; if(moved&&u.kind==="pc"&&!ctx.admin) return NO("Only the GM moves soldiers between teams.");
     if(moved&&isSoldier(u)){ if(u.in){ freeSeat(u); Object.assign(q,{in:null,seat:null}); } if(q.team) q.faction=fac(S.teams[q.team].f); }
-    const was=u.status; W.patch(u,q);
+    const was=u.status; W.patch(u,q); if(u.kind==="cache"&&was!=="dead"&&u.status==="dead") cacheDestroyed(u); // a GM-ruled demolition clears the phase like a hit
     if(moved&&u.kind==="pc"&&u.owner) W.set("roster",{[u.owner]:q.team?{team:q.team,pc:u.id,ts:Date.now()}:null}); // the player's view and orders follow their soldier
     if(u.kind==="vehicle"&&u.pool&&was!==u.status){ if(u.status==="dead") addWreck(u); else unwreck(u); } if(u.kind==="marker"&&u.mtype==="smoke") refreshSmokes(); if(isSoldier(u)&&u.status==="downed") benchCrew(u);
     if(!u.secret) W.log({kind:"system",actor:"GM",team:u.team||undefined,result:"narration",text:`GM edits ${label(u)}`,detail:Object.keys(q).join(", "),notes:""});
@@ -451,7 +461,7 @@ const ORD = (()=>{
     if(u.kind==="vehicle") for(const a of units().filter(x=>x.in===u.id)){ const q=inMap({x:u.x+die(14)-7,y:u.y+die(14)-7}); W.patch(a,{in:null,seat:null,x:q.x,y:q.y}); }
     freeSeat(u);
     if(u.kind==="pc"&&u.owner&&S.roster[u.owner]?.pc===u.id) W.set("roster",{[u.owner]:{...S.roster[u.owner],pc:null}});
-    const smoke=u.mtype==="smoke"; W.del(u); if(smoke) refreshSmokes(); if(u.kind==="vehicle"&&u.pool) syncPool(u.team);
+    const smoke=u.mtype==="smoke"; W.del(u); if(smoke) refreshSmokes(); if(u.kind==="cache"&&u.phase===S.obj.phase&&u.status!=="dead") cacheDestroyed(u); if(u.kind==="vehicle"&&u.pool) syncPool(u.team);
     if(!u.secret) W.log({kind:"system",actor:"GM",team:u.team||undefined,result:"narration",text:`GM removes ${label(u)}`,detail:"",notes:""}); return OK(); }});
   def("gm.clearBoard",{label:"Clear the board",ps:{keepPCs:"b?"},run:(u,p)=>{
     const gone=units().filter(x=>!(p.keepPCs&&x.kind==="pc")); if(!gone.length) return NO("The board is already empty.");
@@ -471,12 +481,11 @@ const ORD = (()=>{
       for(const t of [1,2]){ const edge=H.filter(h=>h.own===t&&H.some(o=>o.own!==t&&dist(o,h)<=O.adj)); const h=edge.sort((a,b)=>dist(a,goal)-dist(b,goal))[0]||H.find(x=>x.own===t);
         if(!h) return NO(`${teamTag(t)} holds no hexes.`); at[t]=inMap(h); placeFront(t,toward(h,goal,-Math.min(40,h.r/2)),h.n||"forward"); }
       front={...goal,n:open.length?"the neutral hexes":"the border"}; detail="Each side forms up on its border hex nearest the open ground, with a FOB and HAB"; }
-    else if(O.phases){ const c=phaseCentre(O.phase); if(!c) return NO("No caches are in play."); const am=mainOf(O.attacker)||{x:c.x+400,y:c.y+400};
-      front={...c,n:"the caches"}; at[O.attacker]=toward(c,am,DES_FRONT-60); at[O.defender]=inMap(c); destructionFront(O.phase);
-      spots[O.defender]=units().filter(u=>u.kind==="cache"&&u.phase===O.phase&&u.status!=="dead").map(u=>toward(u,am,-20)); // defenders guard their caches
+    else if(O.phases){ const c=phaseCentre(O.phase); if(!c) return NO("No caches are in play.");
+      front={...c,n:"the caches"}; spots=destructionSpots(O.phase); destructionFront(O.phase); // defenders guard their caches
       detail=`${teamTag(O.attacker)} forms up ${DES_FRONT-60} m from the phase ${O.phase+1} caches; both sides have a FOB and HAB, and they move up with each phase`; }
-    else if(inv){ front=O.chain[0]; const m=mainOf(1)||{x:front.x,y:front.y+400}; at[1]=toward(front,m,front.r+200); at[2]=inMap(front); invasionFront(-1);
-      detail=`${teamTag(1)} forms up ${Math.round(dist(at[1],front))} m from the first flag; both sides have a FOB and HAB, and they move up with each flag taken`; }
+    else if(inv){ front=O.chain[0]; spots=invasionSpots(-1); invasionFront(-1);
+      detail=`${teamTag(1)} forms up ${Math.round(dist(spots[1][0],front))} m from the first flag; both sides have a FOB and HAB, and they move up with each flag taken`; }
     else { const n=O.chain.length, mid=n>=3?Math.floor(n/2):1, own=O.chain.map((_,i)=>i<mid?1:i>mid?2:0);
       W.set("obj",{own,v:own.map(o=>o===1?100:o===2?-100:0)}); front=O.chain[mid]; const holds={1:O.chain[mid-1],2:O.chain[mid+1]||mainOf(2)};
       const lim=Math.min(...[1,2].map(t=>dist(front,holds[t]||mainOf(t)||front)));   // both sides use the shorter side's room, so neither starts closer by geometry
@@ -484,13 +493,8 @@ const ORD = (()=>{
         if(holds[t]){ const f=toward(front,h,Math.min(lim-Math.min(40,lim/4),front.r+FRONT_FOB)); placeFront(t,f,dist(f,h)>100?"forward":h.n||"forward"); } }
       detail=`Both sides hold the flags up to ${front.n}, with a FOB and HAB behind their line`; }
     W.set("obj",{front:true});
-    let moved=0;
-    for(const t of [1,2]){ const list=units().filter(x=>x.team===t&&(x.map===S.game.map||x.kind==="pc"&&!vehOf(x))&&!x.in&&((isSoldier(x)&&x.status!=="dead")||(x.kind==="vehicle"&&x.status!=="dead"))); // kept player soldiers come along from the last map
-      const sp=spots[t]?.length?spots[t]:[at[t]];
-      list.forEach((x,k)=>{ const j=Math.min(sp.length-1,Math.floor(k*sp.length/list.length)), c=sp[j], i=k-Math.ceil(j*list.length/sp.length), a=i*2.39996, r=x.kind==="vehicle"?50+10*i**.5:18*(i+.5)**.5; const q=inMap({x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r});
-        W.patch(x,{x:q.x,y:q.y,map:S.game.map,mv:null,cover:isSoldier(x)?"none":x.cover}); moved++;
-        if(x.kind==="vehicle") for(const p of units().filter(o=>o.in===x.id)) W.patch(p,{x:q.x,y:q.y}); }); }
-    W.log({kind:"system",actor:"GM",result:"narration",text:`The front line is ${front.n}`,detail,notes:`${moved} units moved`});
+    for(const t of [1,2]) formUp(t,spots[t]?.length?spots[t]:[at[t]]); // kept player soldiers come along from the last map
+    W.log({kind:"system",actor:"GM",result:"narration",text:`The front line is ${front.n}`,detail,notes:""}); // no counts: they'd tell each side the other's strength, hidden units included
     return OK(); }});
   def("gm.scene",{label:"New scene",run:()=>{
     W.set("game",{scene:(S.game.scene||1)+1});
@@ -499,7 +503,7 @@ const ORD = (()=>{
   def("gm.turn",{label:"Set turn",ps:{round:"i?",phase:"i?"},run:(u,p)=>{
     const round=p.round??S.turn.round, phase=p.phase??S.turn.phase; if(round<1||phase<0||phase>5) return NO("Round 1+ and phase 0–5.");
     W.set("turn",{round,phase,phaseStart:Date.now()});
-    W.log({kind:"system",actor:"GM",result:"narration",text:`GM sets round ${round}, ${PHASES[phase][2]?teamTag(PHASES[phase][2])+" ":""}${PHASES[phase][0]}`,detail:"",notes:""}); return OK(); }});
+    W.log({kind:"system",actor:"GM",result:"narration",text:`GM sets round ${round}, ${phaseTeamAt(phase,round)?teamTag(phaseTeamAt(phase,round))+" ":""}${PHASES[phase][0]}`,detail:"",notes:""}); return OK(); }});
   def("gm.clearDead",{label:"Clear the dead",run:()=>{
     const gone=units().filter(x=>(x.kind==="npc"&&x.status==="dead")||(x.kind==="vehicle"&&x.status==="dead"));
     for(const x of gone){ freeSeat(x); W.del(x); } for(const n of [1,2]) if(gone.some(x=>x.pool&&x.team===n)) syncPool(n);
@@ -524,7 +528,7 @@ const ORD = (()=>{
     if(!n) return NO("No soldiers or vehicles to send back.");
     W.log({kind:"system",actor:"GM",result:"narration",text:"Everyone returns to their main base",detail:`${n} units`,notes:""}); return OK(); }});
   def("gm.roster",{label:"Roster",ps:{uid:"s80",team:"team0"},run:(u,p)=>{
-    if(!p.team){ W.set("roster",{[p.uid]:null}); return OK(); }
+    if(!p.team){ W.set("roster",{[p.uid]:null}); for(const x of units().filter(x=>x.kind==="pc"&&x.owner===p.uid)) W.patch(x,{owner:null}); return OK(); } // the soldier stays with its side, free for it to command
     const pc=units().find(x=>x.kind==="pc"&&x.owner===p.uid);
     if(pc&&pc.team!==p.team){ freeSeat(pc); W.patch(pc,{team:p.team,faction:fac(S.teams[p.team].f),in:null,seat:null}); } // the soldier goes with the player
     W.set("roster",{[p.uid]:{team:p.team,pc:pc?.id||null,ts:Date.now()}}); return OK(); }});
@@ -610,16 +614,16 @@ const ORD = (()=>{
     if(smokes.length){ refreshSmokes(); lines.push(`${smokes.length} smoke cloud${smokes.length>1?"s":""} clear${smokes.length>1?"":"s"}`); }
     for(const n of [1,2]){ const T=S.teams[n], rc=T?.recon||[]; const keep=rc.filter(r=>r.until>=R+1); if(keep.length!==rc.length) W.set("teams",{[n]:{...T,recon:keep}}); }
     for(const r of units().filter(x=>x.kind==="marker"&&x.mtype==="rally"&&here(x))){
-      const e=units().find(o=>isSoldier(o)&&o.team&&o.team!==r.team&&alive(o)&&onMap(o)&&dist(o,r)<=RALLY_OVERRUN);
+      const e=units().find(o=>isSoldier(o)&&o.team&&o.team!==r.team&&!o.secret&&alive(o)&&onMap(o)&&dist(o,r)<=RALLY_OVERRUN); // like habBlocked: a GM-hidden squad doesn't give itself away
       if(e){ W.del(r); own(r,`${label(r)} is overrun`); } }
     for(const h of units().filter(x=>x.kind==="marker"&&x.mtype==="hab"&&here(x)&&habBlocked(x))) own(h,`${label(h)} is contested: no spawns there`);
-    returnWrecks(lines);
+    returnWrecks((n,text)=>own({team:n},text)); // a side's pool is its own business under fog
     if(S.game.npcRespawn){ const back={};
       for(const u of units().filter(x=>x.kind==="npc"&&x.status==="dead"&&here(x)&&x.team&&S.teams[x.team]?.ctl!=="players"&&R>=(x.deadRound??0)+2)){
         if(res(u.team,"tickets")<=0) continue; freeSeat(u); const pts=spawnPoints(u.team,u.sq), mt=x=>S.units.get(x.id)?.mtype;
         const pt=pts.find(x=>mt(x)==="rally")||pts.find(x=>mt(x)==="hab")||pts[0];
-        if(respawn(u,pt?.id).ok) back[u.team]=(back[u.team]||0)+1; }
-      for(const n in back) own({team:+n},`${back[n]} soldier${back[n]>1?"s":""} respawn`); }
+        if(respawn(u,pt?.id).ok){ const k=u.team+(u.secret?"s":""); back[k]=(back[k]||0)+1; } }
+      for(const k in back) own({team:parseInt(k),secret:k.endsWith("s")},`${back[k]} soldier${back[k]>1?"s":""} respawn`); }
     objectiveStep(lines);
     return Object.assign([...lines,...priv.map(x=>x.text)],{pub:lines,priv}); // every line, plus the public and the per-team ones apart
   }
