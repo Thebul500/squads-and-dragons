@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, v3-overhaul]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Syntax check
+        run: for f in src/js/*.js scripts/build.js scripts/engine.js scripts/smoke.js scripts/simulate.js scripts/extract-layers.js test/*.js; do node --check "$f"; done
+      - name: Tests
+        # npm test passes a glob to node --test, which needs Node 21+; Node 20 gets the shell-expanded file list.
+        run: |
+          if [ "${{ matrix.node }}" = 20 ]; then node --test test/*.test.js; else npm test; fi
+      - name: Build
+        run: npm run build
+      - name: Check build output
+        run: |
+          test -s dist/index.html && test -s dist/artifact.html
+          test "$(ls dist/maps/*.webp | wc -l)" -ge 25
+          test "$(ls dist/terrain/*.bin | wc -l)" -ge 25
+          test -s dist/data/units.json && test -s dist/data/layers/index.json
+      - name: Short simulation
+        if: matrix.node == 22
+        run: node scripts/simulate.js --games 4 --rounds 15
+      - name: Smoke game on every map and mode
+        if: matrix.node == 22
+        run: node scripts/smoke.js --all --rounds 15 --quiet

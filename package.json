@@ -7,7 +7,11 @@
     "build": "node scripts/build.js",
     "serve": "node scripts/build.js && python -m http.server 8765 --bind 127.0.0.1 --directory dist",
     "extract": "node scripts/extract-layers.js",
-    "maps": "python scripts/fetch-maps.py"
+    "maps": "python scripts/fetch-maps.py",
+    "test": "node --test \"test/**/*.test.js\"",
+    "smoke": "node scripts/smoke.js",
+    "simulate": "node scripts/simulate.js",
+    "sim": "node scripts/simulate.js"
   },
   "engines": {
     "node": ">=18"
