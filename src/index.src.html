@@ -1,0 +1,1058 @@
+<title>Squads &amp; Dragons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/*LEAFLET_CSS*/
+/* Layout: full-height command console. Map fills the left, a tabbed field-manual panel docks right; stacks on phones. */
+:root{
+  --bg:#12171d; --panel:#1a222b; --panel-2:#222c37; --line:#2f3b48;
+  --ink:#e7e3d7; --dim:#97a1ab; --accent:#e2a83e; --accent-ink:#1b1406;
+  --blue:#5b9be0; --red:#df5b4c; --neutral:#cfc7a4; --ok:#6cc08b; --warn:#e2a83e; --bad:#ef6a5b;
+  --f-display:"Saira Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto minmax(0,1fr);height:100%}
+.bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-family:var(--f-display);font-weight:800;font-size:22px;letter-spacing:.04em;text-transform:uppercase;line-height:1;white-space:nowrap}
+.brand span{color:var(--accent)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line);border-radius:3px;background:var(--panel-2);font-size:12px;white-space:nowrap}
+.chip b{font-family:var(--f-mono);font-weight:600}
+.chip.dm{border-color:var(--accent);color:var(--accent)}
+.chip.t-blue{border-color:var(--blue)} .chip.t-red{border-color:var(--red)}
+.phase{display:flex;gap:2px;flex-wrap:wrap}
+.phase i{font-style:normal;font-family:var(--f-display);font-weight:700;font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;padding:3px 7px;background:var(--panel-2);color:var(--dim);white-space:nowrap}
+.phase i.on{background:var(--accent);color:var(--accent-ink)}
+.res{display:flex;gap:6px;flex-wrap:wrap}
+.spacer{flex:1}
+.peers{display:flex}
+.peers img{width:24px;height:24px;border-radius:50%;border:2px solid var(--panel);margin-left:-6px;background:var(--panel-2)}
+.btn{padding:6px 12px;border:1px solid var(--line);background:var(--panel-2);border-radius:3px;font-weight:500}
+.btn:hover:not(:disabled){border-color:var(--dim)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.btn.sm{padding:3px 8px;font-size:12px}
+.btn.bad{border-color:var(--bad);color:var(--bad)}
+.stage{position:relative;min-width:0;min-height:0}
+#map{position:absolute;inset:0;background:#0c1014}
+.hud{position:absolute;left:12px;bottom:12px;z-index:500;display:flex;flex-direction:column;gap:6px;align-items:flex-start;pointer-events:none;max-width:calc(100% - 24px)}
+.hud>*{pointer-events:auto}
+.tools{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:2px}
+.tools button{border:0;background:transparent;padding:6px 10px;border-radius:3px;font-family:var(--f-display);font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:13px;color:var(--dim)}
+.tools button.on{background:var(--accent);color:var(--accent-ink)}
+.readout{font-family:var(--f-mono);font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.turnbox{position:absolute;right:12px;bottom:12px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;max-width:min(320px,calc(100% - 24px))}
+.turnbox .who{font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:.04em;text-transform:uppercase}
+.banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:600;background:var(--accent);color:var(--accent-ink);padding:6px 14px;border-radius:4px;font-weight:600;box-shadow:0 4px 18px #0008;max-width:calc(100% - 32px);text-align:center}
+.banner.fail{background:var(--bad);color:#fff}
+.banner.win{background:var(--ok);color:#06150b}
+.panel{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;min-width:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:transparent;padding:10px 2px;font-family:var(--f-display);font-weight:700;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.pane{flex:1;overflow:auto;padding:14px 16px 24px;display:flex;flex-direction:column;gap:14px;min-height:0}
+h2{font-family:var(--f-display);font-weight:800;font-size:24px;letter-spacing:.02em;line-height:1.05;margin:0;text-wrap:balance}
+h3{font-family:var(--f-display);font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0}
+h4{margin:0;font-size:14px}
+p{margin:0;line-height:1.5}
+.muted{color:var(--dim)}
+.small{font-size:12px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.sec{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+select,input[type=text],input[type=number],textarea{background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:6px 8px;min-width:0;width:100%}
+textarea{resize:vertical;min-height:70px;line-height:1.45}
+.hp{height:8px;background:var(--bg);border-radius:2px;overflow:hidden;border:1px solid var(--line)}
+.hp i{display:block;height:100%;background:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:3px;text-align:center;padding:5px 2px;min-width:0}
+.stat small{display:block;font-family:var(--f-display);font-weight:700;letter-spacing:.06em;color:var(--dim);font-size:12px}
+.stat b{display:block;font-family:var(--f-mono);font-size:16px}
+.stat em{font-style:normal;font-size:11px;color:var(--dim)}
+.card{background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+details.card summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary::after{content:"+";font-family:var(--f-mono);color:var(--dim)}
+details.card[open] summary::after{content:"−"}
+.pill{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:2px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.pill.blue{color:var(--blue);border-color:var(--blue)} .pill.red{color:var(--red);border-color:var(--red)} .pill.neutral{color:var(--neutral);border-color:var(--neutral)}
+.pill.downed{background:var(--bad);color:#fff;border-color:var(--bad)} .pill.dead{background:#000;color:var(--bad)} .pill.supp{color:var(--warn);border-color:var(--warn)} .pill.ok{color:var(--ok);border-color:var(--ok)}
+.log{display:flex;flex-direction:column;gap:6px}
+.entry{border-left:3px solid var(--line);padding:4px 0 4px 10px;display:flex;flex-direction:column;gap:2px}
+.entry.hit,.entry.success{border-color:var(--ok)} .entry.miss,.entry.fail{border-color:var(--dim)} .entry.crit{border-color:var(--accent)} .entry.fumble{border-color:var(--bad)} .entry.narration{border-color:var(--blue)}
+.entry .t{font-weight:600}
+.entry .d{font-family:var(--f-mono);font-size:11.5px;color:var(--dim);overflow-wrap:anywhere}
+.entry .n{font-size:11px;color:var(--dim)}
+.dice{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.dice button{padding:8px 0;font-family:var(--f-display);font-weight:800;font-size:15px;background:var(--bg);border:1px solid var(--line);border-radius:3px}
+.dice button:hover{border-color:var(--accent)}
+.tbl{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t td,table.t th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+table.t th{font-family:var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.addition{color:var(--accent);font-size:11px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}
+.slot{background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:5px 7px;font-size:12px;display:flex;justify-content:space-between;gap:6px;min-width:0}
+.slot.empty{border-style:dashed;color:var(--dim)}
+.slot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chain{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.flag{font-family:var(--f-mono);font-size:11px;padding:3px 6px;border-radius:2px;border:1px solid var(--line);background:var(--bg)}
+.flag.blue{border-color:var(--blue);color:var(--blue)} .flag.red{border-color:var(--red);color:var(--red)} .flag.act{outline:2px solid var(--accent)}
+/* tokens */
+.tok-w{background:none;border:0}
+.tok{position:relative;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:11.5px;letter-spacing:.01em;border:2px solid #0009;box-shadow:0 2px 6px #000a;color:#0b0f14}
+.tok.blue{background:var(--blue)} .tok.red{background:var(--red)} .tok.neutral{background:var(--neutral)}
+.tok.npc{border-color:#fff6}
+.tok.vehicle{border-radius:6px;width:42px;height:28px}
+.tok.marker{border-radius:3px;transform:rotate(45deg);width:24px;height:24px}
+.tok.marker span{transform:rotate(-45deg)}
+.tok.sel{outline:3px solid var(--accent);outline-offset:2px}
+.tok.hidden{opacity:.45;border-style:dashed;border-color:#fff}
+.tok.downed{filter:grayscale(.6);animation:pulse 1.2s infinite}
+.tok.dead{filter:grayscale(1) brightness(.5)}
+.tok .hpb{position:absolute;left:3px;right:3px;bottom:-7px;height:4px;background:#000;border-radius:2px;overflow:hidden}
+.tok .hpb i{display:block;height:100%;background:var(--ok)}
+.tok .lbl{position:absolute;top:100%;margin-top:8px;left:50%;transform:translateX(-50%);white-space:nowrap;font-family:var(--f-body);font-weight:600;font-size:10.5px;color:var(--ink);background:#000b;padding:1px 5px;border-radius:2px;pointer-events:none}
+.tok .ft{position:absolute;top:-7px;left:-7px;font-size:9.5px;background:#0b0f14;color:var(--ink);border-radius:2px;padding:0 3px;font-family:var(--f-mono)}
+.tok .st{position:absolute;top:-7px;right:-9px;font-size:9.5px;background:var(--warn);color:#000;border-radius:2px;padding:0 3px;font-family:var(--f-mono)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #ef6a5b55}}
+.gridlbl{font-family:var(--f-display);font-weight:700;font-size:13px;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000;white-space:nowrap;pointer-events:none}
+.flaglbl{font-family:var(--f-display);font-weight:700;font-size:12.5px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;white-space:nowrap;pointer-events:none;text-align:center;line-height:1.1}
+.flaglbl small{display:block;font-family:var(--f-mono);font-size:10px;font-weight:600}
+.cursor{pointer-events:none;font-size:11px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:4px;text-shadow:0 0 3px #000}
+.cursor i{width:10px;height:10px;border-radius:50%;border:2px solid #000;display:block}
+.ping{width:60px;height:60px;border-radius:50%;border:3px solid var(--accent);animation:ping 1.5s ease-out 2;pointer-events:none}
+@keyframes ping{from{transform:scale(.2);opacity:1}to{transform:scale(1.6);opacity:0}}
+.leaflet-container{background:#0c1014;font-family:var(--f-body)}
+.leaflet-control-zoom a{background:var(--panel)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.modal{position:fixed;inset:0;z-index:2000;background:#000a;display:grid;place-items:center;padding:16px}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:6px;width:min(600px,100%);max-height:calc(100% - 32px);overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
+.err{color:var(--bad);font-size:12px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg label{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:3px;background:var(--bg);font-size:12.5px;cursor:pointer}
+.seg label:has(input:checked){border-color:var(--accent);color:var(--accent)}
+.seg label:has(input:disabled){opacity:.45;cursor:not-allowed}
+@media (max-width:900px){
+  body{overflow:auto}
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 62vh auto;height:auto}
+  .panel{border-left:0;border-top:1px solid var(--line);min-height:60vh}
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .dice{grid-template-columns:repeat(4,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.tok.downed,.ping{animation:none}}
+</style>
+
+<div id="app">
+  <header class="bar">
+    <div class="brand">Squads <span>&amp;</span> Dragons</div>
+    <span class="chip">Map <b id="mapName">—</b></span>
+    <span class="chip" id="modeChip">—</span>
+    <div class="res" id="res"></div>
+    <div class="spacer"></div>
+    <div class="peers" id="peers"></div>
+    <span class="chip" id="roleChip">Connecting…</span>
+    <button class="btn pri" id="enlistBtn">Enlist</button>
+  </header>
+  <main class="stage">
+    <div id="map" aria-label="Tactical map"></div>
+    <div class="banner" id="banner" hidden></div>
+    <div class="hud">
+      <div class="phase" id="phase"></div>
+      <div class="readout" id="readout">Hover the map for a grid reference</div>
+      <div class="tools" role="toolbar" aria-label="Map tools">
+        <button data-tool="select" class="on">Select</button>
+        <button data-tool="ruler">Ruler</button>
+        <button data-tool="ping">Ping</button>
+      </div>
+    </div>
+    <div class="turnbox" id="turnbox"></div>
+  </main>
+  <aside class="panel">
+    <nav class="tabs" role="tablist">
+      <button data-tab="sheet" class="on">Sheet</button>
+      <button data-tab="teams">Teams</button>
+      <button data-tab="log">Log</button>
+      <button data-tab="gm" id="gmTab">GM</button>
+      <button data-tab="codex">Codex</button>
+      <button data-tab="rules">Rules</button>
+    </nav>
+    <div class="pane" id="pane"></div>
+  </aside>
+</div>
+<div class="modal" id="modal" hidden><div class="box" id="modalBox"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+/* ============================== DATA ============================== */
+// From the "squad calc TTRPG" sheet, Squad's real data (squadcalc.app / Squad Wiki), and marked table additions.
+const MAPS=[["albasrah","Al Basrah",4000,4000],["anvil","Anvil",3060,3060],["blackcoast","Black Coast",4598,4599],["chora","Chora",4064,4064],["fallujah","Fallujah",3005,3005],["foolsroad","Fool's Road",1774,1774],["goosebay","Goose Bay",4031,4031],["gorodok","Gorodok",4064,4064],["harju","Harju",4032,4032],["jensen","Jensen's Range",4008,4008],["kamdesh","Kamdesh",4032,4032],["kohat","Kohat",4617,4617],["kokan","Kokan",2496,2496],["lashkar","Lashkar",4334,4334],["logar","Logar",1761,1761],["manicouagan","Manicouagan",4031,4031],["mestia","Mestia",2400,2400],["mutaha","Mutaha",2755,2755],["narva","Narva",2800,2800],["pacific","Pacific Proving Grounds",4032,4032],["sanxian","Sanxian Islands",4600,4600],["skorpo","Skorpo",6849,6869],["sumari","Sumari",1300,1300],["tallil","Tallil Outskirts",4680,4680],["yehorivka","Yehorivka",6350,6350]].map(([id,name,w,h])=>({id,name,w,h}));
+const STATS=[["MRK","Marksmanship","Shooting, throwing grenades"],["MOB","Mobility","Sprinting, climbing, vehicle driving"],["AWR","Awareness","Spotting, recon, noticing ambushes"],["COM","Comms","Radio discipline, leadership, call-outs"],["GRT","Grit","Resisting suppression, endurance, stabilizing under fire"],["CRF","Craft","Medicine, engineering, repairs, demolition"]];
+const ARRAY=[14,13,12,10,9,8];
+const DCS=[[10,"Routine","Spot an obvious sentry"],[14,"Contested","Hit a target at medium range"],[17,"Hard","Repair a vehicle under fire"],[20,"Near-impossible","Stabilize a downed ally while suppressed"]];
+// Suppression classes follow the Squad Wiki's weapon archetypes (per-round %, falloff radius, max applied), scaled to suppression points.
+const SUPP={rifle:{n:"Rifle / pistol",pts:1,cap:3,r:0,src:"9% per round, 6 m, max 115%"},lmg:{n:"LMG / DMR",pts:2,cap:4,r:10,src:"15% per round, 10 m, max 125%"},gpmg:{n:"GPMG / battle rifle",pts:3,cap:5,r:10,src:"20% per round, 10 m, max 135%"},hmg:{n:"Heavy MG",pts:5,cap:8,r:10,src:"50% per round, 10 m, max 200%"},explosive:{n:"Explosive",pts:3,cap:8,r:25,all:true,src:"up to 25 m, hits both teams"}};
+const KIT={cs:"Command and Support",dc:"Direct Combat",fs:"Fire Support",sp:"Specialist"};
+const REC_ORDER={sl:"COM AWR MRK GRT MOB CRF",rifle:"MRK GRT MOB AWR CRF COM",medic:"CRF GRT MOB AWR MRK COM",ar:"MRK GRT AWR MOB COM CRF",gren:"MRK AWR GRT CRF MOB COM",marks:"MRK AWR GRT MOB COM CRF",eng:"CRF GRT MRK MOB AWR COM",lat:"MRK GRT MOB AWR CRF COM",hat:"MRK GRT AWR MOB CRF COM",mg:"MRK GRT AWR COM MOB CRF",crew:"CRF MOB AWR MRK GRT COM",pilot:"MOB AWR COM CRF MRK GRT"};
+const REC=Object.fromEntries(Object.entries(REC_ORDER).map(([k,o])=>[k,Object.fromEntries(o.split(" ").map((s,i)=>[s,ARRAY[i]]))]));
+const ROLES={
+  sl:{name:"Squad Leader",abbr:"SL",kit:"cs",core:"Command Aura: allies within earshot get +1 to rolls once per round",gear:"Rally Point (1/mission), Radio",weak:"Lightly armed, high-priority target",w:{dmg:"1d6",cls:"rifle"},dress:2},
+  rifle:{name:"Rifleman",abbr:"RIF",kit:"dc",core:"Versatile: reroll one failed check per scene",gear:"Ammo bag, frag",weak:"No specialty",w:{dmg:"1d6+1",cls:"rifle"},sp:{name:"Frag grenade",inf:"1d6+1",area:10,throw:40,ammo:1,cls:"explosive"},dress:2},
+  medic:{name:"Medic",abbr:"MED",kit:"cs",core:"Revive: bring a downed ally back up",gear:"9 field dressings, medical kit, smoke",weak:"Revive takes a full action",w:{dmg:"1d6",cls:"rifle"},dress:9},
+  ar:{name:"Automatic Rifleman",abbr:"AR",kit:"dc",core:"Suppressive Fire: area-denial attack",gear:"Light machine gun, large ammo load",weak:"Slow to reposition",w:{dmg:"1d8",cls:"lmg"},dress:2},
+  gren:{name:"Grenadier",abbr:"GL",kit:"fs",core:"Indirect Fire: arcing attack over cover",gear:"Launcher with HE, smoke, flare",weak:"Short on ammo",w:{dmg:"1d6",cls:"rifle"},sp:{name:"HE grenade",inf:"1d8",veh:"1d6",ammo:3,cls:"explosive",indirect:true},dress:2},
+  marks:{name:"Marksman",abbr:"MKS",kit:"fs",core:"Called Shot: ignore cover penalties at range",gear:"Scoped DMR",weak:"Weak at close range",w:{dmg:"1d10",cls:"lmg"},dress:2},
+  eng:{name:"Combat Engineer",abbr:"ENG",kit:"sp",core:"Fortify: build defenses, repair vehicles",gear:"Mines, C4, repair kit",weak:"Needs time and supply points",w:{dmg:"1d6",cls:"rifle"},dress:2},
+  lat:{name:"Light Anti-Tank",abbr:"LAT",kit:"fs",core:"Armor Breaker: big damage vs. vehicles",gear:"Light rocket launcher (2 HEAT)",weak:"Few rounds, loud signature",w:{dmg:"1d6",cls:"rifle"},sp:{name:"LAT rocket",inf:"1d8",veh:"3d6",ap:2,ammo:2,cls:"explosive"},dress:2},
+  hat:{name:"Heavy Anti-Tank",abbr:"HAT",kit:"sp",core:"Armor Breaker: tandem rocket kills heavy armor",gear:"Heavy launcher (2 tandem)",weak:"Few rounds, loud signature",w:{dmg:"1d6",cls:"rifle"},sp:{name:"HAT tandem rocket",inf:"1d8",veh:"4d8",ap:4,ammo:2,cls:"explosive"},dress:2},
+  mg:{name:"Machine Gunner",abbr:"MG",kit:"sp",core:"Bound Fire: two attacks if set up",gear:"Bipod, belt-fed GPMG",weak:"Setup takes a turn",w:{dmg:"1d8",cls:"gpmg"},dress:2},
+  crew:{name:"Crewman",abbr:"CRW",kit:"cs",core:"Vehicle Mastery: operate and repair vehicles",gear:"Crew kit",weak:"Exposed outside the vehicle",w:{dmg:"1d4",cls:"rifle"},dress:2},
+  pilot:{name:"Pilot",abbr:"PLT",kit:"cs",core:"Eyes in the Sky: aerial recon and fire support",gear:"Helicopter",weak:"Fragile if shot down",w:{dmg:"1d4",cls:"rifle"},dress:2},
+};
+// Aircav squad: 1 SL, Bravo (4, anti-tank), Charlie (4, support). Squad caps a squad at 9.
+const FIRETEAMS={SL:{name:"Squad Leader",size:1,roles:["sl"],tmpl:["sl"]},B:{name:"Bravo · Anti-Tank",size:4,roles:["rifle","lat","hat","ar","gren","eng"],tmpl:["rifle","lat","hat","lat"]},C:{name:"Charlie · Support",size:4,roles:["medic","mg","ar","rifle","gren","marks"],tmpl:["medic","medic","mg","ar"]},X:{name:"Attached crew",size:2,roles:["crew","pilot"],tmpl:[]}};
+const SQUAD_MAX=9, TEAM_MAX=50;
+const PER_SQUAD={sl:1,medic:2,mg:1,hat:1,eng:1,marks:1};
+const ARCH={us:["Balanced, strong air","Air support costs 1 less Command Point"],gb:["Disciplined, defensive","+1 to Overwatch"],ru:["Armor-heavy, brute force","Vehicles have +2 HP"],ins:["Improvised, ambush-driven","Start hidden, Advantage on first strike"],mil:["Numbers over quality","Extra tickets, weaker gear"],pla:["Mobile, combined arms","Flexible loadouts"]};
+const FACTIONS={USA:["United States Army","us"],USMC:["United States Marine Corps","us"],WPMC:["Western Private Military Contractors","us"],BAF:["British Armed Forces","gb"],ADF:["Australian Defence Force","gb"],CAF:["Canadian Armed Forces","gb"],TLF:["Turkish Land Forces","gb"],RGF:["Russian Ground Forces","ru"],VDV:["Russian Airborne Forces","ru"],AFU:["Armed Forces of Ukraine","ru"],PLA:["People's Liberation Army","pla"],PLANMC:["PLA Navy Marine Corps","pla"],PLAAGF:["PLA Amphibious Ground Forces","pla"],GFI:["Ground Forces of Iran","pla"],MEI:["Middle Eastern Insurgents","ins"],IMF:["Irregular Militia Forces","mil"],CRF:["Canadian Resistance Forces","mil"]};
+const LEGACY_F={us:"USA",gb:"BAF",ru:"RGF",ins:"MEI",mil:"IMF",pla:"PLA"};
+const TIERS={rnf:{name:"Rank-and-file",hp:6,lvl:0,beh:"One attack"},vet:{name:"Veteran",hp:10,lvl:1,beh:"Uses cover and flanks"},elite:{name:"Elite",hp:18,lvl:2,beh:"Special abilities (18+ HP)"}};
+// Vehicle classes (table additions) keyed by Squad's real vehicle types.
+const VCLASS={
+  truck:{name:"Truck",abbr:"TRK",hp:12,armor:1,atk:1,dmg:null,move:300,speed:"Fast",note:"Carries supplies, builds FOBs"},
+  light:{name:"Light vehicle",abbr:"LTV",hp:10,armor:1,atk:2,dmg:"2d6",cls:"hmg",move:300,speed:"Fast",note:"MRAP / technical with a mounted gun"},
+  boat:{name:"Boat / ultralight",abbr:"ULV",hp:8,armor:0,atk:2,dmg:"1d8",cls:"gpmg",move:300,speed:"Fast",note:"RHIBs and quad bikes"},
+  td:{name:"Tank destroyer",abbr:"ATG",hp:10,armor:1,atk:3,dmg:"1d8",veh:"4d8",ap:4,cls:"explosive",move:300,speed:"Fast",note:"ATGM / recoilless jeep"},
+  apc:{name:"APC",abbr:"APC",hp:20,armor:2,atk:3,dmg:"2d6",cls:"hmg",move:200,speed:"Medium",note:"Carries a squad, heavy MG"},
+  ifv:{name:"IFV",abbr:"IFV",hp:24,armor:3,atk:3,dmg:"2d8",veh:"2d8",ap:1,cls:"explosive",move:200,speed:"Medium",note:"Carries a squad, autocannon"},
+  tank:{name:"Tank",abbr:"MBT",hp:30,armor:4,atk:3,dmg:"3d6",veh:"3d8",ap:2,cls:"explosive",move:120,speed:"Slow",note:"Heavy gun, needs infantry cover"},
+  heli:{name:"Transport helicopter",abbr:"HEL",hp:14,armor:0,atk:2,dmg:"1d8",cls:"gpmg",move:600,speed:"Very fast",note:"Transport, vulnerable to AA"},
+  aheli:{name:"Attack helicopter",abbr:"AH",hp:16,armor:1,atk:3,dmg:"2d8",veh:"2d8",cls:"explosive",move:600,speed:"Very fast",note:"Rockets and guns, vulnerable to AA"},
+  spa:{name:"Artillery / AA",abbr:"ART",hp:12,armor:1,atk:2,dmg:"3d6",veh:"2d6",cls:"explosive",move:200,speed:"Medium",note:"Rocket artillery, mortars, AA guns"},
+};
+const VTYPE={TRAN:"truck",LOGI:"truck",MRAP:"light",LTV:"light",ULTV:"boat",TD:"td",APC:"apc",IFV:"ifv",MGS:"ifv",MSV:"ifv",RSV:"ifv",MBT:"tank",UH:"heli",AH:"aheli",SPA:"spa",SPAA:"spa"};
+const MARKERS={obj:["Objective","OBJ"],rally:["Rally Point","RP"],fob:["FOB","FOB"],cache:["Weapons cache","CCH"],mine:["Mines","MIN"]};
+const BANDS=[{max:50,name:"Close",dc:10},{max:150,name:"Medium",dc:14},{max:300,name:"Long",dc:17},{max:1e9,name:"Extreme",dc:20}];
+const PHASES=[["Orders","Squad Leaders declare intent",0,""],["Movement","Up to 6 zones (60 m)",1,"move"],["Action","One action each",1,"act"],["Movement","Up to 6 zones (60 m)",2,"move"],["Action","One action each",2,"act"],["Cleanup","Bleed-out, suppression decay, flag capture",0,""]];
+const MODES={gm:["Squad vs Game Master","Players are Team 1; the GM commands Team 2."],ai:["Squad vs AI","Players are Team 1; the AI bot plays Team 2's turns."],pvp:["Player vs Player","Each team is commanded by its own players. 1v1 works: one commander per side."]};
+const MISSIONS=[["RAAS","Randomized lane of capture points; take them in order"],["Advance and Secure","Capture a chain of points in order"],["Invasion","Attackers push; defenders have limited tickets and a fortified FOB"],["Skirmish","Small-scale clash in a compact area"],["Insurgency","Find and destroy hidden caches while enemies spawn from nowhere"],["Convoy Defense","Protect or ambush a supply line"]];
+const DEFAULT_EVENTS=["Friendly fire incident","Enemy reinforcement","Supply drop","Radio interference","Vehicle breaks down","Civilians in the area"];
+const ZONE=10, MOVE=60, EARSHOT=30, GRID=300, CAP_STEP=25;
+const team0=()=>({f:"USA",u:"USA_LO_AirAssault",tickets:250,start:250,ctl:"players",cp:2,supply:10,used:{}});
+const DEFAULT_GAME={map:"gorodok",round:1,phase:0,mode:"gm",teams:{1:{...team0()},2:{...team0(),f:"RGF",u:"RGF_LO_CombinedArms",ctl:"gm"}},suppDecay:2,flagTickets:20,mission:"RAAS",briefing:"",events:DEFAULT_EVENTS,raas:null,freeMove:false};
+
+/* ============================== HELPERS ============================== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mod=s=>Math.floor(((+s||10)-10)/2);
+const sgn=n=>(n>=0?"+":"")+n;
+const rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const d=n=>1+Math.floor(Math.random()*n);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function rollExpr(expr,critical=false,penalty=0){
+  const m=String(expr).replace(/\s/g,"").match(/^(\d*)d(\d+)([+-]\d+)?$/i); if(!m) return {total:0,faces:[],text:String(expr)};
+  let n=+(m[1]||1); const f=+m[2], b=+(m[3]||0)-penalty; if(critical) n*=2;
+  const faces=Array.from({length:n},()=>d(f)); const total=Math.max(1,faces.reduce((a,c)=>a+c,0)+b);
+  return {total,faces,text:`${n}d${f}${b?sgn(b):""} [${faces.join(",")}]`};
+}
+function d20(adv,dis){ const net=(adv?1:0)-(dis?1:0); if(!net){const v=d(20);return{value:v,faces:[v],mode:""}}
+  const a=d(20),b=d(20); return {value:net>0?Math.max(a,b):Math.min(a,b),faces:[a,b],mode:net>0?"adv":"dis"}; }
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const bandFor=m=>BANDS.find(b=>m<=b.max);
+function gridRef(x,y){ if(x<0||y<0) return "—"; const c=String.fromCharCode(65+Math.floor(x/GRID)), r=Math.floor(y/GRID)+1;
+  const kx=Math.floor((x%GRID)/100), ky=Math.floor((y%GRID)/100); return `${c}${r}-${(2-ky)*3+kx+1}`; }
+function toast(msg,kind){ const b=$("#banner"); b.textContent=msg; b.className="banner"+(kind===true?" fail":kind?" "+kind:""); b.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>{ if(!S.targeting) { b.hidden=true; renderBannerState(); } },4000); }
+const fac=k=>FACTIONS[k]?k:LEGACY_F[k]||"USA";
+const facName=k=>FACTIONS[fac(k)][0];
+const arch=k=>FACTIONS[fac(k)][1];
+
+/* ============================== LOCAL STORE (solo / preview fallback) ============================== */
+function FakeDB(){
+  const docs=new Map(), subs=new Set(); let q=0;
+  const notify=()=>{ if(q) return; q=1; setTimeout(()=>{q=0; subs.forEach(f=>f())}) };
+  const merge=(a,b)=>{ for(const k in b){ if(b[k]&&typeof b[k]==="object"&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==="object") merge(a[k],b[k]); else a[k]=b[k]; } return a };
+  const snapDoc=path=>{const v=docs.get(path);return{id:path.split("/").pop(),exists:!!v,data:()=>v&&clone(v),metadata:{}}};
+  const docRef=path=>({id:path.split("/").pop(),path,
+    async get(){return snapDoc(path)}, async set(v){docs.set(path,clone(v));notify()},
+    async update(v){const c=docs.get(path); if(!c) throw {code:"invalid_argument",message:"missing"}; merge(c,clone(v)); notify()},
+    async delete(){docs.delete(path);notify()}, async acquire(){return {acquired:true}},
+    onSnapshot(next){const f=()=>next(snapDoc(path)); subs.add(f); setTimeout(f); return()=>subs.delete(f)}});
+  const query=(col,ord,lim)=>{ const run=()=>{ let ds=[...docs.keys()].filter(p=>p.startsWith(col+"/")&&p.split("/").length===col.split("/").length+1).map(snapDoc);
+      if(ord) ds.sort((a,b)=>((a.data()[ord[0]]??0)-(b.data()[ord[0]]??0))*(ord[1]==="desc"?-1:1)); if(lim) ds=ds.slice(0,lim); return {docs:ds,size:ds.length,empty:!ds.length,metadata:{}} };
+    return {orderBy:(f,dir)=>query(col,[f,dir],lim),limit:n=>query(col,ord,n),async get(){return run()},onSnapshot(next){const f=()=>next(run());subs.add(f);setTimeout(f);return()=>subs.delete(f)}} };
+  return {local:true,doc:docRef,collection:col=>Object.assign(query(col),{path:col,doc:id=>docRef(col+"/"+(id||rid())),async add(v){const r=docRef(col+"/"+rid());await r.set(v);return r}})};
+}
+
+/* ============================== STATE ============================== */
+const S={db:null,user:null,room:null,sample:null,me:{id:null,isDM:false},game:clone(DEFAULT_GAME),tokens:new Map(),hidden:new Map(),rolls:[],players:new Map(),
+  selected:null,targeting:null,tool:"select",tab:"sheet",lastFail:null,narration:"",readOnly:false,raasData:null,units:null,showAllFlags:false,aiRunning:false};
+const writeQ=new Map();
+function queued(key,fn){ const p=(writeQ.get(key)||Promise.resolve()).then(fn,fn); writeQ.set(key,p.catch(()=>{})); return p.catch(e=>{ handleWriteErr(e); }); }
+function handleWriteErr(e){ console.warn(e); if(e&&e.code==="invalid_argument"&&!S.me.isDM){ S.readOnly=true; toast("You can view this table but not change it. Ask the owner for Contributor access.",true);} else if(e&&e.code==="quota_exceeded") toast("The table's storage is full. The GM can clear the log to make room.",true); else toast("That change didn't save. Try again.",true); }
+const colTokens=()=>S.db.collection("tokens"), colHidden=()=>S.db.collection("dm/vault/hidden");
+function refOf(t){ return (t._hidden?colHidden():colTokens()).doc(t.id); }
+function patchTok(t,patch){ Object.assign(t,patch); renderToken(t); schedulePanel(); return queued(t.id,()=>refOf(t).update(patch)); }
+function saveGame(patch){ Object.assign(S.game,patch); renderHeader(); schedulePanel(); applyMap(); renderRaas(); return queued("game",()=>S.db.doc("game/state").set(clone(S.game))); }
+function saveTeam(n,patch){ S.game.teams[n]={...S.game.teams[n],...patch}; return saveGame({teams:S.game.teams}); }
+function addLog(e){ const row={ts:Date.now(),by:S.me.id||null,...e}; return S.db.collection("rolls").add(row).catch(handleWriteErr); }
+function normTok(t){ if(t.team==="blue") t.team=1; else if(t.team==="red") t.team=2; else if(t.team==="neutral"||t.team==null) t.team=t.kind==="marker"&&t.mtype==="obj"?0:(t.team??0);
+  if(t.role==="at") t.role="lat"; if(t.kind==="vehicle"&&!VCLASS[t.vtype]) t.vtype=({truck:"truck",apc:"apc",tank:"tank",heli:"heli"})[t.vtype]||"apc"; if(t.faction) t.faction=fac(t.faction); if((t.kind==="pc"||t.kind==="npc")&&t.dress==null) t.dress=ROLES[t.role||"rifle"].dress; return t; }
+const allTokens=()=>[...S.tokens.values(),...(S.me.isDM?S.hidden.values():[])];
+const everyTok=()=>[...S.tokens.values(),...S.hidden.values()];
+const tokOnMap=t=>t.map===S.game.map||(t.kind==="pc"&&!t.map);
+const isSoldier=t=>t.kind==="pc"||t.kind==="npc";
+const alive=t=>!t.status||t.status==="active";
+const T=n=>S.game.teams[n]||team0();
+const other=n=>n===1?2:1;
+function myTeam(){ const p=S.players.get(S.me.id); if(p&&p.team) return p.team; const pc=myPC(); if(pc) return pc.team; return S.me.isDM&&S.game.mode==="gm"?2:1; }
+function teamCls(team){ if(!team) return "neutral"; return team===myTeam()?"blue":"red"; }
+function onTeam(n){ const p=S.players.get(S.me.id); if(p) return p.team===n; const pc=myPC(); return !!pc&&pc.team===n; }
+function myPC(){ return [...S.tokens.values()].find(t=>t.kind==="pc"&&t.owner===S.me.id); }
+function canControl(t){ if(!t||S.readOnly) return false; if(S.me.isDM) return true;
+  if(t.kind==="pc") return !!t.owner&&t.owner===S.me.id;
+  const tm=T(t.team); if(t.team&&tm.ctl==="players"&&onTeam(t.team)) return true; return false; }
+function phaseTeam(){ return PHASES[S.game.phase][2]; }
+function phaseKind(){ return PHASES[S.game.phase][3]; }
+function canMoveNow(t){ if(S.game.freeMove) return true; if(t.kind==="marker") return true; return phaseKind()==="move"&&phaseTeam()===t.team; }
+function canActNow(t){ if(S.game.freeMove) return true; if(phaseKind()==="act"&&phaseTeam()===t.team) return true; return !!t.overwatch&&phaseKind()==="move"&&phaseTeam()===other(t.team); }
+function moveLimit(t){ return t.kind==="vehicle"?VCLASS[t.vtype].move:MOVE; }
+function unitData(n){ return S.units?.[T(n).u]||null; }
+function hasChar(n,c){ return (unitData(n)?.c||[]).includes(c); }
+function npcStat(t,k){ const rec=REC[t.role||"rifle"]; return mod(rec[k])+(TIERS[t.tier]?.lvl||0); }
+function statBonus(t,k){ if(t.kind==="pc") return mod(t.stats?.[k])+(t.rb?.[k]||0); if(t.kind==="npc") return npcStat(t,k); if(t.kind==="vehicle") return VCLASS[t.vtype].atk; return 0; }
+function gritMod(t){ return t.kind==="vehicle"?2:statBonus(t,"GRT"); }
+const isSuppressed=t=>(t.supp||0)>gritMod(t);
+function auraBonus(t){ if(!isSoldier(t)) return null; return everyTok().find(o=>isSoldier(o)&&o.role==="sl"&&o.id!==t.id&&o.team===t.team&&o.auraRound===S.game.round&&alive(o)&&tokOnMap(o)&&dist(o,t)<=EARSHOT&&!(o.auraUsed||[]).includes(t.id))||null; }
+function weaponFor(a,mode){ if(isSoldier(a)){ const r=ROLES[a.role||"rifle"]; if(mode==="special"&&r.sp) return {...r.sp,dmg:r.sp.inf,special:true}; return {...r.w,name:"primary weapon"}; }
+  if(a.kind==="vehicle"){ const v=VCLASS[a.vtype]; return v.dmg?{dmg:v.dmg,veh:v.veh,ap:v.ap,cls:v.cls,name:"vehicle weapon"}:null; } return null; }
+function label(t){ return t.name||(t.kind==="npc"?ROLES[t.role]?.name||TIERS[t.tier]?.name:t.kind==="vehicle"?VCLASS[t.vtype]?.name:MARKERS[t.mtype]?.[0])||"Unit"; }
+function abbr(t){ if(isSoldier(t)) return ROLES[t.role]?.abbr||"?"; if(t.kind==="vehicle") return VCLASS[t.vtype]?.abbr; return MARKERS[t.mtype]?.[1]||"•"; }
+function teamSoldiers(n){ return everyTok().filter(t=>isSoldier(t)&&t.team===n&&t.status!=="dead"); }
+
+/* ============================== MAP ============================== */
+let L_map, overlay, gridLayer, labelLayer, ringLayer, rulerLayer, cursorLayer, fxLayer, raasLayer, currentMapId=null;
+const markers=new Map();
+const curMap=()=>MAPS.find(m=>m.id===S.game.map)||MAPS[7];
+const ll=(x,y)=>L.latLng(-y,x);
+const xy=latlng=>({x:latlng.lng,y:-latlng.lat});
+function initMap(){
+  L_map=L.map("map",{crs:L.CRS.Simple,minZoom:-4,maxZoom:3,zoomSnap:.25,zoomDelta:.5,attributionControl:false,zoomControl:true,doubleClickZoom:false});
+  L_map.zoomControl.setPosition("topright");
+  gridLayer=L.layerGroup().addTo(L_map); labelLayer=L.layerGroup().addTo(L_map); raasLayer=L.layerGroup().addTo(L_map); ringLayer=L.layerGroup().addTo(L_map);
+  rulerLayer=L.layerGroup().addTo(L_map); cursorLayer=L.layerGroup().addTo(L_map); fxLayer=L.layerGroup().addTo(L_map);
+  L_map.on("mousemove",onMove); L_map.on("click",onMapClick); L_map.on("zoomend",updateGridDetail);
+  L_map.on("contextmenu",()=>{ if(S.tool==="ruler"){ rulerLayer.clearLayers(); ruler=null; } });
+}
+function applyMap(){
+  const m=curMap(); if(currentMapId===m.id) return; currentMapId=m.id;
+  const b=[[-m.h,0],[0,m.w]];
+  if(overlay) overlay.remove();
+  overlay=L.imageOverlay(`maps/${m.id}.webp`,b).addTo(L_map); overlay.bringToBack();
+  overlay.on("error",()=>toast("The map image didn't load. Reload the page to try again.",true));
+  L_map.setMaxBounds(L.latLngBounds(b).pad(.25)); L_map.fitBounds(b);
+  drawGrid(m); renderAllTokens(); renderHeader(); renderRaas();
+}
+function drawGrid(m){
+  gridLayer.clearLayers(); labelLayer.clearLayers();
+  for(let x=0;x<=m.w+1;x+=100){ const major=x%GRID===0; L.polyline([ll(x,0),ll(x,m.h)],{color:"#000",opacity:major?.55:.22,weight:major?1.4:.7,interactive:false,className:major?"g-maj":"g-min"}).addTo(gridLayer); }
+  for(let y=0;y<=m.h+1;y+=100){ const major=y%GRID===0; L.polyline([ll(0,y),ll(m.w,y)],{color:"#000",opacity:major?.55:.22,weight:major?1.4:.7,interactive:false,className:major?"g-maj":"g-min"}).addTo(gridLayer); }
+  for(let x=0;x<m.w;x+=GRID) for(let y=0;y<m.h;y+=GRID)
+    L.marker(ll(x+8,y+6),{interactive:false,keyboard:false,icon:L.divIcon({className:"",html:`<div class="gridlbl">${gridRef(x,y).split("-")[0]}</div>`,iconSize:null,iconAnchor:[0,0]})}).addTo(labelLayer);
+  updateGridDetail();
+}
+function updateGridDetail(){ const z=L_map.getZoom(); document.querySelectorAll(".g-min").forEach(p=>p.style.display=z>=-1?"":"none");
+  if(z<-2.25) L_map.removeLayer(labelLayer); else if(!L_map.hasLayer(labelLayer)) labelLayer.addTo(L_map); }
+let ruler=null;
+function onMove(e){
+  const p=xy(e.latlng); const m=curMap(); const inside=p.x>=0&&p.y>=0&&p.x<=m.w&&p.y<=m.h;
+  $("#readout").textContent=inside?`${gridRef(p.x,p.y)}   ${Math.round(p.x)} m E · ${Math.round(p.y)} m S`:"Off map";
+  if(S.tool==="ruler"&&ruler&&!ruler.done) drawRuler(ruler.a,p);
+  if(S.room&&inside){ const now=performance.now(); if(!onMove.t||now-onMove.t>60){ onMove.t=now; S.room.presence({cur:[Math.round(p.x),Math.round(p.y)],map:S.game.map}).catch(()=>{}); } }
+}
+function drawRuler(a,b,limit){ rulerLayer.clearLayers(); const m=dist(a,b), band=bandFor(m); const over=limit&&m>limit;
+  L.polyline([ll(a.x,a.y),ll(b.x,b.y)],{color:over?"#ef6a5b":"#e2a83e",weight:3,dashArray:"6 6",interactive:false}).addTo(rulerLayer);
+  L.circleMarker(ll(a.x,a.y),{radius:4,color:"#e2a83e",interactive:false}).addTo(rulerLayer);
+  L.marker(ll(b.x,b.y),{interactive:false,icon:L.divIcon({className:"",iconSize:null,iconAnchor:[-12,-12],html:`<div class="readout">${Math.round(m)} m · ${(m/ZONE).toFixed(1)} zones${limit?` / ${limit} m move`:` · ${band.name} (DC ${band.dc})`}</div>`})}).addTo(rulerLayer); }
+function onMapClick(e){
+  const p=xy(e.latlng);
+  if(S.tool==="ruler"){ if(!ruler||ruler.done){ ruler={a:p}; rulerLayer.clearLayers(); } else { ruler.done=true; drawRuler(ruler.a,p); } return; }
+  if(S.tool==="ping"||e.originalEvent.altKey){ sendPing(p); return; }
+  if(S.targeting){ if(S.targeting.point){ const tg=S.targeting; S.targeting=null; $("#banner").hidden=true; tg.cb({...p,kind:"point",id:null}); } return; }
+  if(S.selected){ S.selected=null; renderAllTokens(); schedulePanel(); }
+}
+function sendPing(p){ showPing(p); if(S.room) S.room.emit("ping",{x:Math.round(p.x),y:Math.round(p.y),map:S.game.map}).catch(()=>{}); }
+function showPing(p){ const mk=L.marker(ll(p.x,p.y),{interactive:false,icon:L.divIcon({className:"",iconSize:[60,60],iconAnchor:[30,30],html:'<div class="ping"></div>'})}).addTo(fxLayer); setTimeout(()=>fxLayer.removeLayer(mk),3100); }
+
+function tokHtml(t){
+  const cls=["tok",t.kind==="marker"?"marker":t.kind==="vehicle"?"vehicle":"",t.kind==="npc"?"npc":"",teamCls(t.team),S.selected===t.id?"sel":"",t._hidden?"hidden":"",t.status==="downed"?"downed":"",t.status==="dead"?"dead":""].join(" ");
+  const hp=t.maxHp?Math.max(0,Math.min(100,(t.hp/t.maxHp)*100)):null;
+  const flags=[t.supp?`S${t.supp}`:"",t.bleeding?"B":"",t.setup?"⊥":"",t.overwatch?"OW":"",t.cover==="hard"?"H":t.cover==="light"?"L":""].filter(Boolean).join(" ");
+  const ft=isSoldier(t)&&t.sq?`${t.sq}${t.ft&&t.ft!=="SL"?t.ft:""}`:"";
+  return `<div class="${cls}" title="${esc(label(t))}"><span>${esc(abbr(t))}</span>${ft?`<div class="ft">${esc(ft)}</div>`:""}${hp!==null?`<div class="hpb"><i style="width:${hp}%;background:${hp>50?"var(--ok)":hp>25?"var(--warn)":"var(--bad)"}"></i></div>`:""}${flags?`<div class="st">${esc(flags)}</div>`:""}<div class="lbl">${esc(label(t))}</div></div>`;
+}
+function renderToken(t){
+  let mk=markers.get(t.id);
+  if(!tokOnMap(t)){ if(mk){mk.remove();markers.delete(t.id)} return; }
+  const icon=L.divIcon({className:"tok-w",html:tokHtml(t),iconSize:t.kind==="vehicle"?[42,28]:[32,32],iconAnchor:t.kind==="vehicle"?[21,14]:[16,16]});
+  if(!mk){
+    mk=L.marker(ll(t.x,t.y),{icon,draggable:canControl(t),autoPan:false,riseOnHover:true,keyboard:true}).addTo(L_map);
+    mk._tid=t.id; markers.set(t.id,mk);
+    mk.on("click",ev=>{ L.DomEvent.stopPropagation(ev); onTokenClick(mk._tid); });
+    mk.on("dragstart",()=>{ mk._drag=true; const tt=findTok(mk._tid); mk._from=phaseOrigin(tt); });
+    mk.on("drag",ev=>{ const tt=findTok(mk._tid); if(!tt) return; const p=xy(ev.target.getLatLng()); drawRuler(mk._from,p,tt.kind==="marker"?null:moveLimit(tt)); drawRings(tt,p); });
+    mk.on("dragend",ev=>{ mk._drag=false; rulerLayer.clearLayers(); const tt=findTok(mk._tid); if(!tt) return; finishMove(tt,xy(ev.target.getLatLng()),mk._from); });
+  } else {
+    if(!mk._drag) mk.setLatLng(ll(t.x,t.y));
+    mk.setIcon(icon); if(mk.dragging){ canControl(t)?mk.dragging.enable():mk.dragging.disable(); }
+  }
+}
+function phaseOrigin(t){ return t.mv&&t.mv.r===S.game.round&&t.mv.p===S.game.phase?t.mv.o:{x:t.x,y:t.y}; }
+function finishMove(t,p,from){
+  if(t.kind==="marker"){ patchTok(t,{x:Math.round(p.x),y:Math.round(p.y)}); return; }
+  if(!canMoveNow(t)){ renderToken(t); toast(`${label(t)} can only move during ${teamTag(t.team)} Movement.`); return; }
+  if(isSoldier(t)&&t.status!=="active"){ renderToken(t); toast(`${label(t)} is ${t.status} and can't move. A teammate can drag them up to 10 m in your Action phase.`); return; }
+  let q=p; const lim=moveLimit(t), m=dist(from,p);
+  if(!S.game.freeMove&&m>lim){ const k=lim/m; q={x:from.x+(p.x-from.x)*k,y:from.y+(p.y-from.y)*k}; toast(`${label(t)} can move ${lim} m this phase. Stopped at the limit.`); }
+  const patch={x:Math.round(q.x),y:Math.round(q.y),mv:{r:S.game.round,p:S.game.phase,o:{x:Math.round(from.x),y:Math.round(from.y)}}};
+  if(t.setup) patch.setup=false; if(t.cover&&t.cover!=="none"&&dist(from,q)>ZONE) patch.cover="none";
+  patchTok(t,patch); drawRings(t);
+}
+const findTok=id=>S.tokens.get(id)||S.hidden.get(id);
+function renderAllTokens(){
+  const live=new Set(allTokens().map(t=>t.id));
+  for(const [id,mk] of markers) if(!live.has(id)){ mk.remove(); markers.delete(id); }
+  allTokens().forEach(renderToken); drawRings(findTok(S.selected));
+}
+function drawRings(t,at){
+  ringLayer.clearLayers(); if(!t||t.kind==="marker"||!tokOnMap(t)) return; const c=ll((at||t).x,(at||t).y);
+  const o=phaseOrigin(t); L.circle(ll(o.x,o.y),{radius:moveLimit(t),color:"#6cc08b",weight:1.5,fillOpacity:.05,interactive:false}).addTo(ringLayer);
+  if(t.role==="sl") L.circle(c,{radius:EARSHOT,color:"#e2a83e",weight:1,dashArray:"3 4",fill:false,interactive:false}).addTo(ringLayer);
+  [50,150,300].forEach((r,i)=>L.circle(c,{radius:r,color:"#fff",opacity:.35-i*.08,weight:1,dashArray:"2 6",fill:false,interactive:false}).addTo(ringLayer));
+}
+function onTokenClick(id){
+  const t=findTok(id); if(!t) return;
+  if(S.targeting){ const tg=S.targeting; S.targeting=null; $("#banner").hidden=true; tg.cb(t); return; }
+  if(S.tool==="ping"){ sendPing(t); return; }
+  S.selected=id; S.tab="sheet"; renderAllTokens(); renderTabs(); renderPanel();
+}
+function pickTarget(prompt,cb,point){ S.targeting={cb,point}; const b=$("#banner"); b.textContent=prompt+" Press Esc to cancel."; b.className="banner"; b.hidden=false; }
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(S.targeting){S.targeting=null;$("#banner").hidden=true;renderBannerState();} rulerLayer.clearLayers(); ruler=null; } });
+
+/* ============================== RAAS ============================== */
+async function loadData(){
+  try{ const [r,u]=await Promise.all([fetch("data/raas.json").then(x=>x.json()),fetch("data/units.json").then(x=>x.json())]); S.raasData=r; S.units=u; }
+  catch(e){ console.warn(e); toast("Layer data didn't load. Reload the page to try again.",true); }
+  renderRaas(); schedulePanel();
+}
+const layersFor=mapId=>S.raasData?.[mapId]||[];
+const raasOn=()=>S.game.raas&&S.game.raas.map===S.game.map;
+function raasLayerObj(){ const R=S.game.raas; return R&&layersFor(R.map).find(l=>l.id===R.layer); }
+function activeFlags(){ const R=S.game.raas; if(!R) return {}; const own=R.own, n=own.length; let a1=-1,a2=-1;
+  for(let i=0;i<n;i++) if(own[i]!==1){a1=i;break;} for(let i=n-1;i>=0;i--) if(own[i]!==2){a2=i;break;}
+  const out={}; if(a1>=0) out[a1]=(out[a1]||[]).concat(1); if(a2>=0) out[a2]=(out[a2]||[]).concat(2); return out; }
+function rollRaas(layerId,laneName){
+  const L_=layersFor(S.game.map).find(l=>l.id===layerId); if(!L_) return;
+  const lane=(laneName&&L_.lanes.find(l=>l.n===laneName))||pick(L_.lanes);
+  const chain=lane.o.filter(k=>L_.clusters[k]).map(k=>{ const p=pick(L_.clusters[k]); return {n:p.n,x:p.x,y:p.y,r:Math.max(25,Math.min(180,p.r))}; });
+  const own=chain.map((_,i)=>i===0?1:i===chain.length-1?2:0), v=own.map(o=>o===1?100:o===2?-100:0);
+  return {map:S.game.map,layer:L_.id,layerName:L_.n,lane:lane.n,chain,own,v};
+}
+function renderRaas(){
+  if(!raasLayer) return; raasLayer.clearLayers(); const R=S.game.raas; const L_=raasLayerObj();
+  if(S.showAllFlags&&S.me.isDM){ const lay=L_||layersFor(S.game.map)[0]; if(lay) for(const pts of Object.values(lay.clusters)) for(const p of pts){
+    L.circle(ll(p.x,p.y),{radius:Math.max(25,Math.min(180,p.r)),color:"#cfc7a4",weight:1,dashArray:"2 4",fillOpacity:.03,interactive:false}).addTo(raasLayer);
+    L.marker(ll(p.x,p.y),{interactive:false,icon:L.divIcon({className:"",iconSize:null,iconAnchor:[40,6],html:`<div class="flaglbl" style="width:80px;opacity:.7">${esc(p.n)}</div>`})}).addTo(raasLayer); } }
+  if(!raasOn()||!L_) return;
+  const mains=Object.values(L_.mains); const m1=mains.find(m=>m.team===1), m2=mains.find(m=>m.team===2);
+  const pts=[m1,...R.chain,m2].filter(Boolean).map(p=>ll(p.x,p.y));
+  L.polyline(pts,{color:"#fff",weight:2,opacity:.6,dashArray:"8 6",interactive:false}).addTo(raasLayer);
+  [m1,m2].filter(Boolean).forEach(m=>{ const col=teamCls(m.team)==="blue"?"#5b9be0":"#df5b4c";
+    L.rectangle([ll(m.x-m.r,m.y-m.r),ll(m.x+m.r,m.y+m.r)],{color:col,weight:2,fillOpacity:.12,interactive:false}).addTo(raasLayer);
+    L.marker(ll(m.x,m.y),{interactive:false,icon:L.divIcon({className:"",iconSize:null,iconAnchor:[50,10],html:`<div class="flaglbl" style="width:100px">MAIN<small>${esc(teamTag(m.team))}</small></div>`})}).addTo(raasLayer); });
+  const act=activeFlags();
+  R.chain.forEach((f,i)=>{ const o=R.own[i]; const col=o?(teamCls(o)==="blue"?"#5b9be0":"#df5b4c"):"#cfc7a4"; const isAct=!!act[i];
+    L.circle(ll(f.x,f.y),{radius:f.r,color:isAct?"#e2a83e":col,weight:isAct?3:2,dashArray:isAct?"6 4":null,fillColor:col,fillOpacity:.18,interactive:false}).addTo(raasLayer);
+    const v=R.v[i]; const prog=v>0?`${teamTag(1)} ${v}%`:v<0?`${teamTag(2)} ${-v}%`:"neutral";
+    L.marker(ll(f.x,f.y),{interactive:false,icon:L.divIcon({className:"",iconSize:null,iconAnchor:[70,14],html:`<div class="flaglbl" style="width:140px">${i+1} · ${esc(f.n)}<small>${esc(prog)}${isAct?" · ACTIVE":""}</small></div>`})}).addTo(raasLayer); });
+}
+function captureStep(lines){
+  const R=S.game.raas; if(!raasOn()) return 0; const act=activeFlags(); const loss={1:0,2:0};
+  for(const k of Object.keys(act)){ const i=+k, f=R.chain[i];
+    const inside=n=>everyTok().filter(t=>isSoldier(t)&&t.team===n&&alive(t)&&tokOnMap(t)&&dist(t,f)<=f.r).length;
+    const c1=inside(1), c2=inside(2); if(!c1&&!c2) continue;
+    const net=Math.max(-3,Math.min(3,c1-c2))*CAP_STEP; if(!net){ lines.push(`${f.n}: contested (${c1} v ${c2})`); continue; }
+    let o=R.own[i], v=R.v[i];
+    if(o===0){ v+=net; if(v>=100){o=1;v=100;lines.push(`${teamTag(1)} captured ${f.n}`);} else if(v<=-100){o=2;v=-100;lines.push(`${teamTag(2)} captured ${f.n}`);} else lines.push(`${f.n}: ${v>0?teamTag(1):teamTag(2)} capping ${Math.abs(v)}%`); }
+    else if(o===1){ v=Math.min(100,v+net); if(v<=0){ o=0; v=0; loss[1]+=S.game.flagTickets; lines.push(`${teamTag(2)} neutralized ${f.n} (${teamTag(1)} −${S.game.flagTickets} tickets)`);} else lines.push(`${f.n}: ${teamTag(1)} holds ${v}%`); }
+    else { v=Math.max(-100,v+net); if(v>=0){ o=0; v=0; loss[2]+=S.game.flagTickets; lines.push(`${teamTag(1)} neutralized ${f.n} (${teamTag(2)} −${S.game.flagTickets} tickets)`);} else lines.push(`${f.n}: ${teamTag(2)} holds ${-v}%`); }
+    R.own[i]=o; R.v[i]=v; }
+  return loss;
+}
+
+/* ============================== RULES ENGINE ============================== */
+function rollCheck(actor,{stat,dc,adv,dis}){
+  const notes=[]; const bonus=statBonus(actor,stat);
+  if(isSuppressed(actor)){ dis=true; notes.push("suppressed: disadvantage"); }
+  if(stat==="MOB"&&actor.maxHp&&actor.hp<=actor.maxHp/2){ dis=true; notes.push("wounded: no stamina, disadvantage"); }
+  const sl=auraBonus(actor); let aura=0; if(sl){ aura=1; notes.push(`${label(sl)}'s Command Aura +1`); patchTok(sl,{auraUsed:[...(sl.auraUsed||[]),actor.id]}); }
+  const r=d20(adv,dis); const total=r.value+bonus+aura; const ok=r.value===20||(r.value!==1&&total>=dc);
+  return {r,total,ok,notes,detail:`d20${r.mode?` (${r.mode})`:""} [${r.faces.join(",")}] ${sgn(bonus)} ${stat}${aura?" +1 aura":""} = ${total} vs DC ${dc}`};
+}
+async function skillCheck(actor,stat,dc,opts={}){
+  const c=rollCheck(actor,{stat,dc,...opts});
+  if(!c.ok&&actor.kind==="pc") S.lastFail={actorId:actor.id,stat,dc,opts}; else if(c.ok&&S.lastFail?.actorId===actor.id) S.lastFail=null;
+  await addLog({kind:"check",actor:label(actor),result:c.ok?"success":"fail",text:`${opts.label||STATS.find(s=>s[0]===stat)[1]+" check"}: ${c.ok?"success":"failure"}`,detail:c.detail,notes:c.notes.join(" · ")});
+  schedulePanel(); return c;
+}
+function applySupp(att,tgt,clsKey,hit,mult=1,radius){
+  const c=SUPP[clsKey]||SUPP.rifle; const r=radius??c.r; const hits=[];
+  const victims=everyTok().filter(o=>isSoldier(o)&&o.status!=="dead"&&tokOnMap(o)&&o.id!==att.id&&(c.all||o.team!==att.team)&&(o.id===tgt.id?(!hit||r>0):(r>0&&dist(o,tgt)<=r)));
+  for(const o of victims){ const cur=o.supp||0; const add=Math.min(c.pts*mult,Math.max(0,c.cap-cur)); if(add>0){ patchTok(o,{supp:cur+add}); hits.push(`${label(o)} +${add}`); } }
+  return hits.length?`suppression (${c.n}): ${hits.join(", ")}`:"";
+}
+function teamTag(n){ return n?`Team ${n} (${fac(T(n).f)})`:"Neutral"; }
+async function loseTickets(n,amount,why){ if(!n||!amount) return; await saveTeam(n,{tickets:Math.max(0,T(n).tickets-amount)}); return `${teamTag(n)} −${amount} ticket${amount>1?"s":""} (${why})`; }
+async function attack(att,tgt,opts={}){
+  if(att.id===tgt.id){ toast("Pick a different target."); return; }
+  if(att.status&&att.status!=="active"){ toast(`${label(att)} is ${att.status} and can't attack.`,true); return; }
+  if(!canActNow(att)&&!opts.ai){ toast(`${label(att)} can only attack in ${teamTag(att.team)}'s Action phase (or on overwatch during the enemy's Movement).`,true); return; }
+  const w=weaponFor(att,opts.mode); if(!w){ toast(`${label(att)} has no weapon.`,true); return; }
+  if(w.special){ if(!(att.ammo>0)){ toast(`${label(att)} is out of ${w.name} rounds.`,true); return; } }
+  const m=dist(att,tgt), band=bandFor(m); let dc=band.dc; const notes=[`${Math.round(m)} m, ${band.name} range`,`${w.name}`];
+  let adv=!!opts.flank||!!opts.spotter, dis=false;
+  if(opts.flank) notes.push("flanking: advantage"); if(opts.spotter) notes.push("spotter call-out: advantage");
+  if(att.setup&&att.role==="mg"){ adv=true; notes.push("deployed bipod: advantage"); }
+  if(arch(att.faction||T(att.team).f)==="ins"&&att.kind!=="pc"&&!att.struck){ adv=true; notes.push("Insurgent ambush: advantage on first strike"); patchTok(att,{struck:true}); }
+  const ignoreCover=w.indirect||(att.role==="marks"&&m>BANDS[0].max);
+  const cover=tgt.kind==="vehicle"?"none":(tgt.cover||"none");
+  if(cover!=="none"){ if(ignoreCover) notes.push(w.indirect?"indirect fire ignores cover":"Called Shot ignores cover");
+    else if(cover==="light"){ dc+=2; notes.push("light cover +2 defense"); } else { dc+=4; dis=true; notes.push("hard cover +4 defense, disadvantage"); } }
+  if(att.role==="marks"&&m<=BANDS[0].max){ dis=true; notes.push("Marksman weak at close range: disadvantage"); }
+  let bonusOW=0; if(att.overwatch&&phaseKind()==="move"&&arch(att.faction||T(att.team).f)==="gb"){ bonusOW=1; notes.push("British-style overwatch +1"); }
+  const c=rollCheck(att,{stat:isSoldier(att)?"MRK":"MRK",dc:dc-bonusOW,adv,dis}); notes.push(...c.notes);
+  const nat=c.r.value; let result, text, dmgText="";
+  if(nat===1){
+    const crowd=everyTok().filter(o=>isSoldier(o)&&o.id!==att.id&&o.id!==tgt.id&&o.team===att.team&&o.status!=="dead"&&tokOnMap(o)&&dist(o,tgt)<=ZONE);
+    if(crowd.length){ const ally=pick(crowd); dmgText=await applyDamage(att,ally,false,w); result="fumble"; text=`Friendly fire! ${label(att)} hits ${label(ally)}`; }
+    else { result="fumble"; text=`${label(att)} fumbles the shot at ${label(tgt)}`; }
+  } else if(c.ok){ const crit=nat===20; dmgText=await applyDamage(att,tgt,crit,w); result=crit?"crit":"hit"; text=`${label(att)} ${crit?"critically hits":"hits"} ${label(tgt)}`; }
+  else { result="miss"; text=`${label(att)} misses ${label(tgt)}: near miss`; }
+  const sup=applySupp(att,tgt,w.cls,result==="hit"||result==="crit",opts.suppressive?2:1,opts.suppressive?20:undefined); if(sup) notes.push(sup);
+  if(w.special){ const left=Math.max(0,(att.ammo||0)-1); patchTok(att,{ammo:left}); notes.push(`${left} ${w.name} rounds left`); }
+  if(att.overwatch) patchTok(att,{overwatch:false});
+  await addLog({kind:"attack",actor:label(att),result,text,detail:c.detail+(dmgText?` → ${dmgText}`:""),notes:notes.join(" · ")});
+}
+async function applyDamage(att,tgt,crit,w,diceOverride){
+  w=w||weaponFor(att); if(!w&&!diceOverride) return "no weapon";
+  const dice=diceOverride||(tgt.kind==="vehicle"&&w.veh?w.veh:w.dmg);
+  const weak=arch(att.faction||T(att.team)?.f)==="mil"&&isSoldier(att)?1:0;
+  const r=rollExpr(dice,crit,weak); let armor=tgt.kind==="vehicle"?(VCLASS[tgt.vtype].armor||0):0; const ap=Math.min(armor,w?.ap||0); armor-=ap;
+  const dmg=Math.max(0,r.total-armor); const hp=(tgt.hp??0)-dmg; const patch={hp:Math.max(0,hp)}; let tail="";
+  if(tgt.kind==="marker") return "no effect";
+  if(isSoldier(tgt)){
+    if(hp<=-Math.ceil(tgt.maxHp/2)&&tgt.status!=="dead"){ patch.status="dead"; patch.deadRound=S.game.round; tail=", KILLED outright (massive damage)"; tail+=", "+await loseTickets(tgt.team,1,"death"); }
+    else if(hp<=0&&tgt.status==="active"){ const b=tgt.bleedLeft??3; Object.assign(patch,{status:"downed",bleed:b,bleedLeft:b,stabilized:false,bleeding:false,cover:"none"}); tail=`, DOWNED (${b}-round bleed-out)`; }
+    else if(hp>0&&hp<tgt.maxHp*.75&&dmg>tgt.maxHp*.1){ patch.bleeding=true; tail=", bleeding"; }
+  } else if(tgt.kind==="vehicle"&&hp<=0&&tgt.status!=="dead"){ patch.status="dead"; tail=", DESTROYED"; tail+=", "+await loseTickets(tgt.team,tgt.tickets||5,"vehicle lost"); }
+  patchTok(tgt,patch);
+  return `${r.text}${weak?" (militia gear −1)":""}${armor||ap?` −${armor} armor${ap?` (${ap} ignored by AT)`:""}`:""} = ${dmg} damage${tail}`;
+}
+async function treat(actor,tgt){
+  if(!isSoldier(tgt)){ toast("Only soldiers can be treated.",true); return; }
+  if(tgt.id!==actor.id&&dist(actor,tgt)>ZONE){ toast(`Get within 1 zone (10 m) of ${label(tgt)} first. You're ${Math.round(dist(actor,tgt))} m away.`); return; }
+  if(!(actor.dress>0)){ toast(`${label(actor)} is out of field dressings. A rifleman's ammo bag restocks them.`,true); return; }
+  const medic=actor.role==="medic"; const use={dress:actor.dress-1};
+  if(tgt.status==="downed"){
+    const up=Math.max(1,Math.round(tgt.maxHp*.2));
+    if(medic){ await patchTok(actor,use); await patchTok(tgt,{hp:up,status:"active",bleed:null,stabilized:false,bleeding:false});
+      await addLog({kind:"check",actor:label(actor),result:"success",text:`${label(actor)} revives ${label(tgt)} to ${up} HP`,detail:"Medic revive (full action). Revived soldiers come back at about 20% health.",notes:`${tgt.bleedLeft??3} bleed-out round(s) left if downed again`}); return; }
+    const supp=isSuppressed(actor); const dc=supp?20:15; await patchTok(actor,use);
+    const c=await skillCheck(actor,"CRF",dc,{label:`${tgt.stabilized?"Field-dressing revive":"Stabilize"} ${label(tgt)}${supp?" while suppressed":""}`});
+    if(c.ok){ if(tgt.stabilized){ await patchTok(tgt,{hp:up,status:"active",bleed:null,stabilized:false,bleeding:false}); addLog({kind:"check",actor:label(actor),result:"success",text:`${label(tgt)} is back up at ${up} HP`,detail:"",notes:""}); } else patchTok(tgt,{stabilized:true}); }
+    return;
+  }
+  if(tgt.bleeding){ await patchTok(actor,use); await patchTok(tgt,{bleeding:false}); await addLog({kind:"check",actor:label(actor),result:"success",text:`${label(actor)} bandages ${label(tgt)}: bleeding stopped`,detail:medic?"Medics bandage 25% faster (free with another action)":"",notes:`${use.dress} dressings left`}); return; }
+  toast(`${label(tgt)} isn't bleeding or downed.${medic?" Use the medical kit to heal wounds.":""}`);
+}
+async function heal(actor,tgt){
+  if(actor.role!=="medic"){ toast("Only medics can heal wounds.",true); return; }
+  if(tgt.id!==actor.id&&dist(actor,tgt)>ZONE){ toast("Get within 10 m first.",true); return; }
+  if(tgt.status!=="active"){ toast(`${label(tgt)} must be revived first.`,true); return; }
+  if(tgt.bleeding){ toast(`Bandage ${label(tgt)} before using the medical kit.`,true); return; }
+  if(tgt.hp>=tgt.maxHp){ toast(`${label(tgt)} is at full health.`); return; }
+  const r=rollExpr("1d6"); const amt=Math.max(1,r.total+Math.max(0,statBonus(actor,"CRF"))); const hp=Math.min(tgt.maxHp,tgt.hp+amt);
+  await patchTok(tgt,{hp}); addLog({kind:"check",actor:label(actor),result:"success",text:`${label(actor)} treats ${label(tgt)} with the medical kit: ${tgt.hp}/${tgt.maxHp} HP`,detail:`${r.text} + CRF = ${amt}`,notes:"The kit itself is never used up"});
+}
+async function cleanupPhase(){
+  const lines=[]; const deaths={1:0,2:0};
+  for(const t of everyTok()){
+    const patch={};
+    if(t.supp) patch.supp=Math.max(0,t.supp-S.game.suppDecay);
+    if(isSoldier(t)&&t.status==="active"&&t.bleeding){ const hp=t.hp-1; patch.hp=Math.max(0,hp); if(hp<=0){ const b=t.bleedLeft??3; Object.assign(patch,{status:"downed",bleed:b,bleedLeft:b,stabilized:false,bleeding:false}); lines.push(`${label(t)} bled out and is down`);} }
+    if(isSoldier(t)&&t.status==="downed"&&!t.stabilized){ const b=(t.bleed??3)-1; if(b<=0){ Object.assign(patch,{status:"dead",bleed:0,bleedLeft:0,deadRound:S.game.round}); deaths[t.team]=(deaths[t.team]||0)+1; lines.push(`${label(t)} died`);} else { patch.bleed=b; patch.bleedLeft=b; } }
+    if(t.auraUsed?.length) patch.auraUsed=[];
+    if(Object.keys(patch).length) await patchTok(t,patch);
+  }
+  const loss=captureStep(lines)||{1:0,2:0};
+  const teams=clone(S.game.teams); for(const n of [1,2]){ const l=(deaths[n]||0)+(loss[n]||0); if(l){ teams[n].tickets=Math.max(0,teams[n].tickets-l); lines.push(`${teamTag(n)} −${l} tickets`);} }
+  await saveGame({round:S.game.round+1,phase:0,teams,raas:S.game.raas});
+  await addLog({kind:"system",actor:"Cleanup",result:"narration",text:`Round ${S.game.round} begins.`,detail:lines.join(" · ")||`Suppression decays by ${S.game.suppDecay}.`,notes:""});
+}
+function canAdvance(){ if(S.readOnly) return false; if(S.me.isDM||S.db?.local) return true; const pt=phaseTeam(); if(!pt) return T(1).ctl==="players"&&onTeam(1)||T(2).ctl==="players"&&onTeam(2); return T(pt).ctl==="players"&&onTeam(pt)||T(pt).ctl==="ai"; }
+async function nextPhase(){
+  if(S.game.phase===5){ await cleanupPhase(); }
+  else { await saveGame({phase:S.game.phase+1}); const p=PHASES[S.game.phase]; addLog({kind:"system",actor:"Turn",result:"narration",text:`${p[2]?teamTag(p[2])+" ":""}${p[0]}`,detail:p[1],notes:""}); }
+  const pt=phaseTeam(); if(pt&&T(pt).ctl==="ai"&&phaseKind()==="move") runAI(pt);
+}
+function renderBannerState(){ const b=$("#banner"); if(!b.hidden) return; const t1=T(1).tickets, t2=T(2).tickets; const R=S.game.raas;
+  let msg="", cls="";
+  if(t1<=0||t2<=0){ const loser=t1<=0?1:2; msg=`${teamTag(loser)} is out of tickets. ${teamTag(other(loser))} wins.`; cls=other(loser)===myTeam()?"win":"fail"; }
+  else if(raasOn()&&R.own.every(o=>o===1)){ msg=`${teamTag(1)} holds every flag and wins.`; cls=myTeam()===1?"win":"fail"; }
+  else if(raasOn()&&R.own.every(o=>o===2)){ msg=`${teamTag(2)} holds every flag and wins.`; cls=myTeam()===2?"win":"fail"; }
+  if(msg){ b.textContent=msg; b.className="banner "+cls; b.hidden=false; b.dataset.end=1; } }
+
+/* ============================== AI BOT ============================== */
+async function runAI(n){
+  if(S.aiRunning) return; S.aiRunning=true; renderTurnbox();
+  try{
+    const lock=await S.db.doc("locks/ai").acquire({holder:S.me.id||rid(),ttlMs:90000}).catch(()=>({acquired:true}));
+    if(!lock.acquired){ toast("Another player's screen is already running the AI turn."); return; }
+    const mine=()=>everyTok().filter(t=>t.team===n&&tokOnMap(t)&&(isSoldier(t)||t.kind==="vehicle")&&alive(t)&&!t.owner);
+    const foes=()=>everyTok().filter(t=>t.team===other(n)&&tokOnMap(t)&&(isSoldier(t)||t.kind==="vehicle")&&t.status!=="dead");
+    const act=activeFlags(); const R=S.game.raas;
+    const goals=raasOn()?Object.keys(act).map(i=>R.chain[+i]):[];
+    const lines=[];
+    if(phaseKind()==="move"){
+    for(const u of mine()){
+      const fs=foes().filter(f=>alive(f)); const near=fs.sort((a,b)=>dist(u,a)-dist(u,b))[0];
+      const downed=isSoldier(u)&&u.role==="medic"?everyTok().find(o=>o.team===n&&o.status==="downed"&&tokOnMap(o)&&dist(o,u)<=MOVE+ZONE):null;
+      let dest=null;
+      if(downed) dest={x:downed.x+4,y:downed.y+4};
+      else if(near&&dist(u,near)<=(u.kind==="vehicle"?400:200)&&isSoldier(u)) dest=null;
+      else { const g=goals.length?goals.sort((a,b)=>dist(u,a)-dist(u,b))[0]:near; if(g&&dist(u,g)>(g.r?g.r*.5:30)) dest=g; }
+      if(dest){ const lim=moveLimit(u), m=dist(u,dest); const k=Math.min(1,lim/m); const j=()=>Math.random()*16-8;
+        await patchTok(u,{x:Math.round(u.x+(dest.x-u.x)*k+j()),y:Math.round(u.y+(dest.y-u.y)*k+j()),setup:false,cover:Math.random()<.4?"light":"none",mv:{r:S.game.round,p:S.game.phase,o:{x:u.x,y:u.y}}}); }
+      else if(isSoldier(u)&&(!u.cover||u.cover==="none")) await patchTok(u,{cover:Math.random()<.5?"light":"hard"});
+    }
+    lines.push(`${mine().length} units maneuvered`);
+    await saveGame({phase:S.game.phase+1}); await sleep(250);
+    }
+    // Action
+    for(const u of mine()){
+      if(!alive(u)) continue;
+      if(isSoldier(u)&&u.role==="medic"){ const dn=everyTok().find(o=>o.team===n&&o.status==="downed"&&tokOnMap(o)&&dist(o,u)<=ZONE); if(dn&&u.dress>0){ await treat(u,dn); continue; } }
+      if(isSoldier(u)&&isSuppressed(u)&&u.cover&&u.cover!=="none"){ await patchTok(u,{supp:0}); continue; }
+      const fs=foes().filter(f=>alive(f)||f.kind==="vehicle"&&f.status!=="dead").sort((a,b)=>dist(u,a)-dist(u,b)); const tgt=fs[0];
+      if(!tgt||dist(u,tgt)>(u.kind==="vehicle"||u.role==="marks"||u.role==="mg"?600:350)) continue;
+      if(u.role==="mg"&&!u.setup){ await patchTok(u,{setup:true}); continue; }
+      const veh=fs.find(f=>f.kind==="vehicle"&&dist(u,f)<=300);
+      if(veh&&(u.role==="lat"||u.role==="hat")&&u.ammo>0){ await attack(u,veh,{mode:"special",ai:true}); }
+      else if(u.role==="gren"&&u.ammo>0&&tgt.cover==="hard"){ await attack(u,tgt,{mode:"special",ai:true}); }
+      else { await attack(u,tgt,{ai:true}); if(u.role==="mg"&&u.setup) await attack(u,findTok(tgt.id)||tgt,{ai:true}); }
+    }
+    await saveGame({phase:S.game.phase+1});
+    addLog({kind:"system",actor:"AI",result:"narration",text:`${teamTag(n)} (AI) ends its turn`,detail:lines.join(" · "),notes:""});
+  } finally { S.aiRunning=false; renderTurnbox(); }
+}
+
+/* ============================== HEADER / PANELS ============================== */
+function renderHeader(){
+  $("#mapName").textContent=curMap().name; $("#modeChip").textContent=MODES[S.game.mode]?.[0]||"";
+  $("#phase").innerHTML=`<span class="chip">Round <b>${S.game.round}</b></span>`+PHASES.map((p,i)=>`<i class="${i===S.game.phase?"on":""}" title="${esc(p[1])}">${p[2]?`T${p[2]} `:""}${esc(p[0])}</i>`).join("");
+  $("#res").innerHTML=[1,2].map(n=>`<span class="chip t-${teamCls(n)}">${esc(fac(T(n).f))} <b>${T(n).tickets}</b> tickets</span>`).join("");
+  $("#roleChip").className="chip"+(S.me.isDM?" dm":""); $("#roleChip").textContent=S.db?.local?"Solo table (GM)":S.me.isDM?"Game Master":S.readOnly?"Spectator":`Team ${myTeam()}`;
+  const pc=myPC(); $("#enlistBtn").textContent=pc?"My soldier":"Enlist"; $("#enlistBtn").hidden=S.readOnly;
+  $("#gmTab").hidden=!S.me.isDM; if(!S.me.isDM&&S.tab==="gm") S.tab="sheet";
+  renderTurnbox(); renderBannerState();
+}
+function renderTurnbox(){
+  const p=PHASES[S.game.phase]; const pt=p[2]; const ai=pt&&T(pt).ctl==="ai";
+  const who=pt?`${teamTag(pt)} · ${p[0]}`:p[0];
+  const btn=S.game.phase===5?"Run cleanup → next round":`End ${p[0].toLowerCase()}`;
+  $("#turnbox").innerHTML=`<div class="who">${esc(who)}</div><div class="small muted">${esc(p[1])}${pt?` · ${esc(T(pt).ctl==="gm"?"GM's turn":T(pt).ctl==="ai"?"AI's turn":"players' turn")}`:""}</div>
+    <div class="row">${ai?`<button class="btn pri" id="aiBtn" ${S.aiRunning||!canAdvance()?"disabled":""}>${S.aiRunning?"AI is playing…":"Run AI turn"}</button>`:`<button class="btn pri" id="nextBtn" ${canAdvance()?"":"disabled"}>${esc(btn)}</button>`}</div>`;
+  const nb=$("#nextBtn"); if(nb) nb.onclick=()=>{ nb.disabled=true; nextPhase(); };
+  const ab=$("#aiBtn"); if(ab) ab.onclick=()=>runAI(pt);
+}
+function renderTabs(){ document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===S.tab)); }
+let panelDirty=false, panelTimer=0;
+function schedulePanel(){ if(panelTimer) return; panelTimer=requestAnimationFrame(()=>{ panelTimer=0; renderPanel(); }); }
+function renderPanel(){
+  const pane=$("#pane"); const ae=document.activeElement;
+  if(pane.contains(ae)&&/^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName)&&ae.type!=="checkbox"&&ae.type!=="radio"){ panelDirty=true; return; }
+  panelDirty=false; const scroll=pane.scrollTop; const open=[...pane.querySelectorAll("details[open]")].map(x=>x.dataset.k);
+  pane.innerHTML=({sheet:sheetHtml,teams:teamsHtml,log:logHtml,gm:gmHtml,codex:codexHtml,rules:rulesHtml}[S.tab]||sheetHtml)();
+  open.forEach(k=>{ const el=pane.querySelector(`details[data-k="${CSS.escape(k||"")}"]`); if(el) el.open=true; });
+  pane.scrollTop=scroll; if(S.tab==="log") resolveNames(); if(S.tab==="teams") resolveMembers();
+}
+document.addEventListener("focusout",()=>setTimeout(()=>{ if(panelDirty) renderPanel(); },0));
+
+function sheetHtml(){
+  const t=findTok(S.selected)||myPC();
+  if(!t) return `<h2>No soldier selected</h2><p class="muted">Click a token on the map to see its sheet, or enlist to join a squad. Each squad is aircav-style: 1 Squad Leader, Bravo fireteam (4, anti-tank) and Charlie fireteam (4, support).</p>
+    <div class="row"><button class="btn pri" data-act="enlist" ${S.readOnly?"disabled":""}>Enlist a soldier</button><button class="btn" data-act="tab" data-v="teams">See the teams</button></div>
+    <div class="card"><h3>Mission</h3><p><b>${esc(S.game.mission)}</b>${raasOn()?` · ${esc(S.game.raas.layerName)}, lane ${esc(S.game.raas.lane)}`:""}</p>${S.game.briefing?`<p class="muted" style="white-space:pre-wrap">${esc(S.game.briefing)}</p>`:""}</div>`;
+  const ctl=canControl(t); const hp=t.maxHp?Math.round(100*t.hp/t.maxHp):0;
+  const statusPill=t.status&&t.status!=="active"?`<span class="pill ${esc(t.status)}">${esc(t.status)}${t.status==="downed"?` · ${t.stabilized?"stabilized":`bleed ${t.bleed}`}`:""}</span>`:"";
+  const tc=teamCls(t.team);
+  let h=`<div class="sec"><div class="row"><span class="pill ${tc}">${esc(teamTag(t.team))}</span>${t.kind==="npc"?`<span class="pill">${esc(TIERS[t.tier]?.name||"NPC")}</span>`:""}${t._hidden?'<span class="pill">Hidden from players</span>':""}${statusPill}${t.bleeding?'<span class="pill downed">Bleeding</span>':""}${isSuppressed(t)?'<span class="pill supp">Suppressed</span>':""}</div>
+    <h2>${esc(label(t))}</h2><p class="muted">${isSoldier(t)?`${esc(ROLES[t.role]?.name)}${t.sq?` · Squad ${t.sq} ${esc(FIRETEAMS[t.ft]?.name||"")}`:""}`:t.kind==="vehicle"?`${esc(VCLASS[t.vtype].name)} · ${esc(VCLASS[t.vtype].note)} · Armor ${VCLASS[t.vtype].armor} · ${t.tickets||5} tickets`:"Map marker"} · <span class="mono">${gridRef(t.x,t.y)}</span></p></div>`;
+  if(t.maxHp){ h+=`<div class="sec"><div class="row" style="justify-content:space-between"><h3>HP</h3><span class="mono">${t.hp} / ${t.maxHp}</span></div><div class="hp"><i style="width:${hp}%"></i></div>
+    ${S.me.isDM||ctl?`<div class="row"><button class="btn sm" data-act="hp" data-v="-1">−1 HP</button><button class="btn sm" data-act="hp" data-v="1">+1 HP</button>${isSoldier(t)?`<span class="spacer"></span><span class="small muted">Suppression</span><button class="btn sm" data-act="supp" data-v="-1">−</button><b class="mono">${t.supp||0}</b><button class="btn sm" data-act="supp" data-v="1">+</button>`:""}</div>`:""}
+    ${isSoldier(t)?`<p class="small muted">Suppressed when Suppression (${t.supp||0}) exceeds Grit (${sgn(gritMod(t))}). Dressings: <b class="mono">${t.dress??"–"}</b>${t.hp<=t.maxHp/2?" · Wounded: disadvantage on Mobility":""}</p>`:""}</div>`; }
+  if(isSoldier(t)){ h+=`<div class="stats">${STATS.map(([k])=>`<div class="stat"><small>${k}</small><b>${sgn(statBonus(t,k))}</b><em>${t.kind==="pc"?(t.stats?.[k]??"–"):"npc"}</em></div>`).join("")}</div>`;
+    const r=ROLES[t.role]; const w=r.w; h+=`<div class="card"><h3>${esc(r.name)} · ${esc(KIT[r.kit])}</h3><p><b>Core:</b> ${esc(r.core)}</p><p class="small"><b>Gear:</b> ${esc(r.gear)}</p><p class="small"><b>Weapon:</b> ${esc(w.dmg)} · ${esc(SUPP[w.cls].n)} suppression (${SUPP[w.cls].pts}/hit, cap ${SUPP[w.cls].cap}${SUPP[w.cls].r?`, ${SUPP[w.cls].r} m spread`:""})${r.sp?` · <b>${esc(r.sp.name)}</b> ${esc(r.sp.inf)}${r.sp.veh?` / ${esc(r.sp.veh)} vs vehicles`:""}: <span class="mono">${t.ammo??0}</span> left`:""}</p><p class="small muted"><b>Weakness:</b> ${esc(r.weak)}</p></div>`; }
+  else if(t.kind==="vehicle"){ const v=VCLASS[t.vtype]; h+=`<p class="small">Gunner <b class="mono">${sgn(v.atk)}</b> · ${v.dmg?`Damage <b class="mono">${v.dmg}</b>${v.veh?` / ${v.veh} vs vehicles`:""} · ${esc(SUPP[v.cls]?.n||"")} suppression`:"Unarmed"} · Moves ${v.move} m</p>`; }
+  if(isSoldier(t)&&t.status==="active"){ h+=`<div class="sec"><h3>Cover</h3><div class="row">${["none","light","hard"].map(c=>`<button class="btn sm ${(t.cover||"none")===c?"pri":""}" data-act="cover" data-v="${c}" ${ctl?"":"disabled"}>${c==="none"?"In the open":c==="light"?"Light +2":"Hard +4"}</button>`).join("")}</div></div>`; }
+  if(ctl&&t.kind!=="marker"&&alive(t)){
+    const r=t.role; const okAct=canActNow(t);
+    h+=`<div class="sec"><h3>Actions ${okAct?"":`<span class="small muted" style="text-transform:none;letter-spacing:0">· wait for ${esc(teamTag(t.team))} Action</span>`}</h3><div class="row">
+      ${weaponFor(t)?`<button class="btn pri" data-act="attack">Attack…</button>`:""}
+      <label class="small"><input type="checkbox" id="optFlank"> Flanking</label><label class="small"><input type="checkbox" id="optSpot"> Spotter</label></div>`;
+    if(isSoldier(t)){ h+=`<div class="row"><button class="btn" data-act="treat">${r==="medic"?"Bandage / revive…":"Bandage / stabilize…"}</button>${r==="medic"?`<button class="btn" data-act="heal">Medical kit…</button>`:""}<button class="btn" data-act="drag">Drag downed ally…</button></div>
+      <div class="row"><button class="btn" data-act="recover" ${t.cover&&t.cover!=="none"&&t.supp?"":"disabled"}>Recover in cover</button><button class="btn" data-act="overwatch">${t.overwatch?"Cancel overwatch":"Overwatch"}</button></div>`; }
+    h+=`</div>`;
+    if(isSoldier(t)){ const u=t.used||{}; h+=`<div class="sec"><h3>Role abilities</h3><div class="row">`;
+      if(r==="sl") h+=`<button class="btn" data-act="aura" ${t.auraRound===S.game.round?"disabled":""}>${t.auraRound===S.game.round?"Aura active this round":"Command Aura"}</button><button class="btn" data-act="rally" ${u.rally?"disabled":""}>${u.rally?"Rally placed":"Place Rally Point"}</button><button class="btn" data-act="cpcall">Call in support…</button>`;
+      if(r==="rifle") h+=`<button class="btn" data-act="versatile" ${u.versatile||S.lastFail?.actorId!==t.id?"disabled":""}>Versatile reroll</button><button class="btn" data-act="frag" ${t.ammo?"":"disabled"}>Throw frag…</button><button class="btn" data-act="ammobag" ${u.ammobag?"disabled":""}>Ammo bag…</button>`;
+      if(r==="ar") h+=`<button class="btn" data-act="suppress">Suppressive fire…</button>`;
+      if(r==="gren") h+=`<button class="btn" data-act="special" ${t.ammo?"":"disabled"}>Indirect HE…</button>`;
+      if(r==="lat"||r==="hat") h+=`<button class="btn" data-act="special" ${t.ammo?"":"disabled"}>Fire ${esc(ROLES[r].sp.name)}…</button>`;
+      if(r==="mg") h+=`<button class="btn" data-act="setup">${t.setup?"Pack up bipod":"Set up bipod (takes your action)"}</button>${t.setup?`<button class="btn" data-act="bound">Bound fire (2 bursts)…</button>`:""}`;
+      if(r==="eng") h+=`<button class="btn" data-act="fortify">Fortify… (−1 Supply)</button><button class="btn" data-act="repair">Repair vehicle…</button>`;
+      if(r==="crew") h+=`<button class="btn" data-act="repair">Repair vehicle…</button>`;
+      if(r==="pilot") h+=`<button class="btn" data-act="recon">Eyes in the Sky (AWR)</button>`;
+      if(r==="marks") h+=`<p class="small muted">Called Shot is automatic: beyond 50 m your attacks ignore cover.</p>`;
+      h+=`</div></div>`;
+      h+=`<div class="sec"><h3>Skill check</h3><div class="grid2"><select id="ckStat">${STATS.map(([k,n])=>`<option value="${k}">${n} (${sgn(statBonus(t,k))})</option>`).join("")}</select><select id="ckDc">${DCS.map(([v,n])=>`<option value="${v}" ${v===14?"selected":""}>${n} · DC ${v}</option>`).join("")}</select></div><div class="row"><label class="small"><input type="checkbox" id="ckAdv"> Advantage</label><label class="small"><input type="checkbox" id="ckDis"> Disadvantage</label><span class="spacer"></span><button class="btn" data-act="check">Roll check</button></div></div>`;
+    }
+  }
+  if(ctl&&isSoldier(t)&&t.status==="downed") h+=`<div class="card"><p>${esc(label(t))} is incapacitated. Teammates can bandage to stabilize; a medic revives. Giving up costs 1 ticket.</p><div class="row"><button class="btn bad" data-act="giveup">Give up</button></div></div>`;
+  if(ctl&&isSoldier(t)&&t.status==="dead"){ const ready=S.game.round>=(t.deadRound??0)+2; h+=`<div class="card"><p>${esc(label(t))} is dead. Respawn 2 rounds after death (round ${(t.deadRound??S.game.round)+2}).</p><div class="row"><button class="btn pri" data-act="respawn" data-v="rally" ${ready?"":"disabled"}>Respawn at Rally (−1 ticket)</button>${raasOn()?`<button class="btn" data-act="respawn" data-v="main" ${ready?"":"disabled"}>Respawn at main (−1 ticket)</button>`:""}</div></div>`; }
+  if(ctl&&t.kind==="pc") h+=`<div class="row"><button class="btn sm" data-act="editpc">Edit sheet</button></div>`;
+  if(S.me.isDM) h+=`<div class="sec"><h3>GM controls</h3><div class="row">${t._hidden?`<button class="btn sm pri" data-act="reveal">Reveal to players</button>`:t.kind!=="pc"?`<button class="btn sm" data-act="hide">Hide from players</button>`:""}<button class="btn sm" data-act="rename">Rename</button>${t.status&&t.status!=="active"?`<button class="btn sm" data-act="restore">Restore to full</button>`:""}<button class="btn sm bad" data-act="remove">Remove</button></div><div class="row" id="renameRow" hidden><input type="text" id="renameInput" maxlength="40" value="${esc(label(t))}"><button class="btn sm pri" data-act="renameSave">Save</button></div></div>`;
+  return h;
+}
+function squadRoster(n){
+  const sol=everyTok().filter(t=>isSoldier(t)&&t.team===n&&(S.me.isDM||!t._hidden));
+  const sqs=[...new Set(sol.map(t=>t.sq||0))].sort((a,b)=>a-b);
+  if(!sqs.length) return `<p class="small muted">No soldiers yet.</p>`;
+  return sqs.map(sq=>{ const m=sol.filter(t=>(t.sq||0)===sq);
+    const body=Object.entries(FIRETEAMS).map(([ft,F])=>{ const inFt=m.filter(t=>(t.ft||"X")===ft); if(ft==="X"&&!inFt.length) return "";
+      const slots=inFt.map(t=>`<div class="slot"><span>${esc(ROLES[t.role]?.abbr)} · ${esc(label(t))}</span><span class="mono">${t.status==="active"?`${t.hp}/${t.maxHp}`:esc(t.status)}</span></div>`).join("")+
+        F.tmpl.slice(inFt.length).map(r=>`<div class="slot empty"><span>${esc(ROLES[r].abbr)} · open</span></div>`).join("");
+      return `<div class="small muted">${esc(F.name)} ${inFt.length}/${F.size}</div><div class="slots">${slots}</div>`; }).join("");
+    return `<details class="card" data-k="sq${n}-${sq}" ${sq===myPC()?.sq&&n===myTeam()?"open":""}><summary><h4>${sq?`Squad ${sq}`:"Unassigned"}</h4><span class="small muted">${m.length}/${SQUAD_MAX}</span></summary>${body}</details>`; }).join("");
+}
+function teamsHtml(){
+  const R=S.game.raas, act=activeFlags();
+  return `<h2>${esc(MODES[S.game.mode][0])}</h2><p class="muted small">${esc(MODES[S.game.mode][1])} Teams are capped at ${TEAM_MAX} soldiers, like a full 50v50 server.</p>
+  ${raasOn()?`<div class="card"><h3>${esc(R.layerName)} · lane ${esc(R.lane)}</h3><div class="chain">${R.chain.map((f,i)=>`<span class="flag ${R.own[i]?teamCls(R.own[i]):""} ${act[i]?"act":""}" title="${esc(f.n)}">${i+1} ${esc(f.n)}</span>`).join("")}</div><p class="small muted">Highlighted flags are capturable now. Capture moves at Cleanup: ${CAP_STEP}% per soldier of advantage inside the zone (max 3). Losing a flag costs ${S.game.flagTickets} tickets.</p></div>`:""}
+  ${[1,2].map(n=>{ const tm=T(n); const u=unitData(n); const ids=[...S.players.entries()].filter(([,p])=>p.team===n).map(([id])=>id);
+    return `<div class="sec card"><div class="row" style="justify-content:space-between"><h3>Team ${n} · ${esc(facName(tm.f))}</h3><span class="pill ${teamCls(n)}">${n===myTeam()?"Your side":"Enemy"}</span></div>
+      <p class="small">${u?`<b>${esc(u.n)}</b> · ${esc(u.t)}`:esc(tm.u)} · ${esc(ARCH[arch(tm.f)][1])}</p>
+      <div class="row"><span class="chip">Tickets <b>${tm.tickets}/${tm.start}</b></span><span class="chip">Strength <b>${teamSoldiers(n).length}/${TEAM_MAX}</b></span><span class="chip">Supply <b>${tm.supply}</b></span><span class="chip">Command <b>${tm.cp}</b></span></div>
+      <p class="small muted">Controlled by ${tm.ctl==="gm"?"the Game Master":tm.ctl==="ai"?"the AI bot":"players"}${ids.length?`: <span data-members="${ids.join(",")}"></span>`:""}</p>
+      ${tm.ctl==="players"&&!S.readOnly?`<div class="row"><button class="btn sm ${myTeam()===n&&S.players.has(S.me.id)?"pri":""}" data-act="join" data-v="${n}">${myTeam()===n&&S.players.has(S.me.id)?"You command here":"Join as commander"}</button></div>`:""}
+      ${squadRoster(n)}</div>`; }).join("")}`;
+}
+function logHtml(){
+  const t=findTok(S.selected)||myPC();
+  return `<div class="sec"><h3>Dice tray${t?` · as ${esc(label(t))}`:""}</h3><div class="dice">${[4,6,8,10,12,20,100].map(n=>`<button data-act="die" data-v="${n}">d${n}</button>`).join("")}<button data-act="die" data-v="2d20">2d20</button></div>
+    <div class="grid2"><label class="f">Dice<input type="number" id="dN" min="1" max="20" value="1"></label><label class="f">Modifier<input type="number" id="dMod" value="0"></label></div>
+    <input type="text" id="dLbl" maxlength="60" placeholder="What's this roll for? (optional)"></div>
+  <h2>Combat log</h2>${S.rolls.length?`<div class="log">${S.rolls.map(r=>`<div class="entry ${esc(r.result||"")}"><div class="t">${esc(r.text)}</div>${r.detail?`<div class="d">${esc(r.detail)}</div>`:""}${r.notes?`<div class="n">${esc(r.notes)}</div>`:""}<div class="n">${esc(r.actor||"")} · <span data-who="${esc(r.by||"")}"></span>${new Date(r.ts).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</div></div>`).join("")}</div>`:`<p class="muted">Every attack, check and dice roll lands here for both teams. Nothing rolled yet.</p>`}`;
+}
+async function resolveNames(){ if(!S.user) return; const ids=[...new Set(S.rolls.map(r=>r.by).filter(Boolean))]; if(!ids.length) return; const ps=await S.user.profiles(ids);
+  document.querySelectorAll("[data-who]").forEach(el=>{ const p=ps[el.dataset.who]; if(p&&p.name) el.textContent=p.name+" · "; }); }
+async function resolveMembers(){ if(!S.user) return; const els=[...document.querySelectorAll("[data-members]")]; const ids=els.flatMap(e=>e.dataset.members.split(",")).filter(Boolean); if(!ids.length) return; const ps=await S.user.profiles(ids);
+  els.forEach(el=>{ el.textContent=el.dataset.members.split(",").map(id=>ps[id]?.name||"Someone").join(", "); }); }
+function unitOptions(f,sel){ const us=Object.entries(S.units||{}).filter(([,u])=>u.f===f); if(!us.length) return `<option value="${esc(sel)}">${esc(sel)}</option>`; return us.map(([k,u])=>`<option value="${esc(k)}" ${k===sel?"selected":""}>${esc(u.t)} · ${esc(u.n)}</option>`).join(""); }
+function gmHtml(){
+  if(!S.me.isDM) return `<p class="muted">GM tools are for the table's owner and editors.</p>`;
+  const g=S.game; const lays=layersFor(g.map); const hiddenCount=[...S.hidden.values()].filter(t=>t.map===g.map).length;
+  return `<h2>Game Master</h2>
+  <div class="sec"><h3>Game mode</h3><div class="seg">${Object.entries(MODES).map(([k,m])=>`<label><input type="radio" name="gmMode" value="${k}" ${g.mode===k?"checked":""}> ${esc(m[0])}</label>`).join("")}</div><p class="small muted">${esc(MODES[g.mode][1])}</p>
+    <label class="small"><input type="checkbox" id="gmFree" ${g.freeMove?"checked":""}> Free movement (ignore turn order and move limits)</label></div>
+  <div class="sec"><h3>Battlefield</h3><label class="f">Map<select id="gmMap">${MAPS.map(m=>`<option value="${m.id}" ${m.id===g.map?"selected":""}>${esc(m.name)} (${(m.w/1000).toFixed(1)} km) · ${layersFor(m.id).length} RAAS</option>`).join("")}</select></label></div>
+  <div class="sec"><h3>RAAS layer</h3>${lays.length?`<div class="grid2"><select id="gmLayer">${lays.map(l=>`<option value="${esc(l.id)}" ${raasOn()&&g.raas.layer===l.id?"selected":""}>${esc(l.n)} · ${l.lanes.length} lanes · ${l.t[0]} tickets</option>`).join("")}</select><select id="gmLane"><option value="">Random lane</option>${(raasLayerObj()||lays[0]).lanes.map(l=>`<option ${raasOn()&&g.raas.lane===l.n?"selected":""}>${esc(l.n)}</option>`).join("")}</select></div>
+    <div class="row"><button class="btn pri" data-act="rollRaas">${raasOn()?"Re-roll flags":"Roll RAAS flags"}</button>${raasOn()?`<button class="btn sm" data-act="clearRaas">Clear layer</button><button class="btn sm" data-act="toMain">Squads to their mains</button>`:""}<label class="small"><input type="checkbox" id="gmAll" ${S.showAllFlags?"checked":""}> Show every possible flag</label></div>
+    <p class="small muted">Rolling also sets both teams' tickets to the layer's real count. Flag loss costs <input type="number" id="gmFlagT" value="${g.flagTickets}" min="0" max="100" style="width:4.5em;display:inline-block"> tickets.</p>`:`<p class="small muted">${S.raasData?"This map has no RAAS layer (training ranges).":"Loading layer data…"}</p>`}</div>
+  ${[1,2].map(n=>{ const tm=T(n); return `<div class="sec card"><h3>Team ${n}</h3><div class="grid2"><label class="f">Faction<select data-tf="${n}">${Object.entries(FACTIONS).map(([k,v])=>`<option value="${k}" ${k===fac(tm.f)?"selected":""}>${esc(v[0])}</option>`).join("")}</select></label><label class="f">Unit<select data-tu="${n}">${unitOptions(fac(tm.f),tm.u)}</select></label></div>
+    <p class="small muted">${esc(ARCH[arch(tm.f)][0])}: ${esc(ARCH[arch(tm.f)][1])}. Controlled by ${tm.ctl==="gm"?"you (GM)":tm.ctl==="ai"?"the AI":"players"}.</p>
+    ${[["tickets","Tickets"],["supply","Supply"],["cp","Command Points"]].map(([k,nm])=>`<div class="row"><span style="flex:1">${nm}</span><button class="btn sm" data-act="res" data-n="${n}" data-k="${k}" data-v="-1">−</button><b class="mono" style="min-width:2.8em;text-align:center">${tm[k]}</b><button class="btn sm" data-act="res" data-n="${n}" data-k="${k}" data-v="1">+</button></div>`).join("")}
+    <div class="row"><button class="btn sm" data-act="spawnSquad" data-n="${n}" ${teamSoldiers(n).length+9>TEAM_MAX?"disabled":""}>Spawn full NPC squad (9)</button><select data-tier="${n}" style="width:auto">${Object.entries(TIERS).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join("")}</select></div>
+    ${vehiclePool(n)}</div>`; }).join("")}
+  <div class="sec"><h3>Single unit or marker</h3><div class="grid2"><select id="spType"><optgroup label="Soldiers">${Object.entries(ROLES).map(([k,v])=>`<option value="npc:${k}">${v.name}</option>`).join("")}</optgroup><optgroup label="Markers">${Object.entries(MARKERS).map(([k,v])=>`<option value="marker:${k}">${v[0]}</option>`).join("")}</optgroup></select>
+    <select id="spTier">${Object.entries(TIERS).map(([k,v])=>`<option value="${k}">${v.name} (${v.hp} HP)</option>`).join("")}</select>
+    <select id="spTeam"><option value="2">Team 2</option><option value="1">Team 1</option><option value="0">Neutral</option></select><label class="f" style="flex-direction:row;align-items:center;gap:6px">Count<input type="number" id="spCount" min="1" max="12" value="1"></label></div>
+    <div class="row"><label class="small"><input type="checkbox" id="spHidden"> Hidden from players</label><span class="spacer"></span><button class="btn pri" data-act="spawn">Spawn at view centre</button></div>
+    <p class="small muted">Insurgent soldiers spawn hidden automatically. ${hiddenCount} hidden on this map.</p></div>
+  <div class="sec"><h3>Rules dials</h3><div class="row"><span style="flex:1">Suppression decay per Cleanup</span><input type="number" id="gmDecay" min="0" max="5" value="${g.suppDecay}" style="width:4.5em"></div></div>
+  <div class="sec"><h3>Mission briefing</h3><select id="gmMission">${MISSIONS.map(m=>`<option ${m[0]===g.mission?"selected":""}>${esc(m[0])}</option>`).join("")}</select>
+    <textarea id="gmBrief" placeholder="Briefing everyone sees on the Sheet tab">${esc(g.briefing)}</textarea><div class="row"><button class="btn sm pri" data-act="saveBrief">Save mission</button><button class="btn sm" data-act="sampleMission">Load "Hold the Ridge"</button></div></div>
+  <div class="sec"><h3>Random event (d6)</h3>${g.events.map((e,i)=>`<div class="row"><b class="mono">${i+1}</b><input type="text" data-ev="${i}" value="${esc(e)}" maxlength="80" style="flex:1"></div>`).join("")}<div class="row"><button class="btn" data-act="event">Roll event</button><button class="btn sm" data-act="saveEvents">Save table</button></div></div>
+  ${S.sample?`<div class="sec"><h3>Narrator</h3><p class="small muted">Asks Claude to narrate the last few log entries as radio chatter.</p><div class="row"><button class="btn" data-act="narrate">Narrate the action</button>${S.narration?`<button class="btn sm" data-act="postNarration">Post to log</button>`:""}</div>${S.narration?`<div class="card"><p style="white-space:pre-wrap">${esc(S.narration)}</p></div>`:""}</div>`:""}
+  <div class="sec"><h3>Housekeeping</h3><div class="row"><button class="btn sm" data-act="newScene">New scene</button><button class="btn sm" data-act="resetRound">Reset to round 1</button><button class="btn sm" data-act="clearDead">Remove the dead</button><button class="btn sm bad" data-act="clearLog">Clear log</button></div></div>`;
+}
+function vehiclePool(n){ const u=unitData(n); if(!u) return `<p class="small muted">Vehicle pool appears once unit data loads.</p>`; const used=T(n).used||{};
+  return `<details class="card" data-k="pool${n}"><summary><h4>Vehicle pool · ${esc(u.n)}</h4></summary>${u.v.map(([nm,cnt,vt,tix,delay],i)=>{ const left=cnt-(used[nm]||0); const vc=VCLASS[VTYPE[vt]||"apc"];
+    return `<div class="row"><span style="flex:1;min-width:0">${esc(nm)} <span class="small muted">· ${esc(vc.name)} · ${tix} tickets${delay?` · ${delay} min delay`:""}</span></span><span class="mono">${left}/${cnt}</span><button class="btn sm" data-act="deploy" data-n="${n}" data-i="${i}" ${left>0?"":"disabled"}>Deploy</button></div>`; }).join("")}
+    ${u.ca?.length?`<p class="small muted">Commander assets: ${esc(u.ca.join(", "))}</p>`:""}</details>`; }
+function codexHtml(){
+  const tbl=(head,rows)=>`<div class="tbl"><table class="t"><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const roleCard=([k,r])=>{ const w=r.w, s=SUPP[w.cls]; const fts=Object.entries(FIRETEAMS).filter(([,F])=>F.roles.includes(k)).map(([,F])=>F.name).join(", ");
+    return `<details class="card" data-k="role-${k}"><summary><h4>${esc(r.name)} <span class="small muted">· ${esc(r.abbr)} · ${esc(KIT[r.kit])}</span></h4></summary>
+      <p class="small"><b>Core:</b> ${esc(r.core)}</p><p class="small"><b>Gear:</b> ${esc(r.gear)}</p><p class="small"><b>Weakness:</b> ${esc(r.weak)}</p>
+      ${tbl(["Stat","Item"],[["Fireteam",esc(fts)],["Per-squad limit",PER_SQUAD[k]?String(PER_SQUAD[k])+(k==="hat"?" (+1 with HAT+ units)":""):r.kit==="fs"?"Fire Support: 3 per squad total":"—"],["Primary weapon",`${esc(w.dmg)} damage`],["Suppression",`${esc(s.n)}: ${s.pts}/hit, cap ${s.cap}${s.r?`, ${s.r} m spread`:""}`],["Special",r.sp?`${esc(r.sp.name)}: ${esc(r.sp.inf)} vs infantry${r.sp.veh?`, ${esc(r.sp.veh)} vs vehicles`:""}${r.sp.ap?`, ignores ${r.sp.ap} armor`:""} · ${r.sp.ammo} rounds`:"—"],["Field dressings",String(r.dress)],["Recommended stats",esc(Object.entries(REC[k]).map(([s,v])=>`${s} ${v}`).join(", "))]])}</details>`; };
+  const facCard=([k,[nm,a]])=>{ const us=Object.values(S.units||{}).filter(u=>u.f===k);
+    return `<details class="card" data-k="fac-${k}"><summary><h4>${esc(nm)} <span class="small muted">· ${esc(k)}</span></h4></summary>
+      <p class="small"><b>${esc(ARCH[a][0])}.</b> Perk: ${esc(ARCH[a][1])}.</p>
+      ${us.length?us.map(u=>`<div class="sec"><p class="small"><b>${esc(u.t)}</b> · ${esc(u.n)}${u.c.length?` <span class="muted">(${esc(u.c.join(", "))})</span>`:""}</p>${tbl(["Vehicle","Class","Count","Tickets"],u.v.map(([vn,c,vt,tx])=>[esc(vn),esc(VCLASS[VTYPE[vt]||"apc"].name),c,tx]))}${u.ca.length?`<p class="small muted">Commander: ${esc(u.ca.join(", "))}</p>`:""}</div>`).join(""):`<p class="small muted">${S.units?"No RAAS units listed for this faction.":"Loading units…"}</p>`}</details>`; };
+  return `<h2>Codex</h2><p class="muted small">Stat sheets for every class, faction, enemy tier and vehicle. Factions and vehicles are Squad's real units from squadcalc.app; vehicle stats are table additions.</p>
+  <div class="sec"><h3>Classes</h3>${Object.entries(ROLES).map(roleCard).join("")}</div>
+  <div class="sec"><h3>Squad template (aircav)</h3>${tbl(["Fireteam","Size","Default kits","Allowed kits"],Object.values(FIRETEAMS).map(F=>[esc(F.name),F.size,esc(F.tmpl.map(r=>ROLES[r].abbr).join(", ")||"—"),esc(F.roles.map(r=>ROLES[r].abbr).join(", "))]))}<p class="small muted">PLA-style factions (Flexible loadouts) may put any kit in Bravo or Charlie.</p></div>
+  <div class="sec"><h3>Factions</h3>${Object.entries(FACTIONS).map(facCard).join("")}</div>
+  <div class="sec"><h3>Enemy tiers</h3>${tbl(["Tier","HP","Bonus","Behavior"],Object.values(TIERS).map(t=>[esc(t.name),t.hp,sgn(t.lvl),esc(t.beh)]))}<p class="small muted">NPC soldiers use their kit's recommended stats plus the tier bonus.</p></div>
+  <div class="sec"><h3>Vehicle classes</h3>${tbl(["Class","HP","Armor","Gun","Move","Squad types"],Object.entries(VCLASS).map(([k,v])=>[esc(v.name),v.hp,v.armor,v.dmg?`${v.dmg}${v.veh?` / ${v.veh}`:""}`:"—",`${v.move} m`,esc(Object.entries(VTYPE).filter(([,c])=>c===k).map(([t])=>t).join(", "))]))}</div>`;
+}
+function rulesHtml(){
+  const tbl=(head,rows)=>`<div class="tbl"><table class="t"><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  return `<div class="sec"><h2>Field manual</h2><p class="muted small">Core rules come from your "squad calc TTRPG" sheet. Squad-accurate mechanics come from the Squad Wiki. Lines marked <span class="addition">table addition</span> are numbers this board adds.</p>
+  <h3>Resolution</h3><p>Roll d20 + Stat modifier + Role bonus vs. a DC. Modifier = (stat − 10) / 2, rounded down. Stat array: 14, 13, 12, 10, 9, 8.</p>${tbl(["DC","Difficulty","Example"],DCS)}
+  <h3>Advantage / disadvantage</h3>${tbl(["Condition","Effect"],[["Hard cover, flanking, spotter call-out, bipod/deployed weapon","Advantage (does not stack)"],["Suppressed, moving fast, no line of sight, fatigued, wounded (Mobility)","Disadvantage (does not stack)"],["Both","Cancel out"]])}
+  <h3>Turn order</h3>${tbl(["#","Phase","What happens"],PHASES.map((p,i)=>[i+1,(p[2]?`Team ${p[2]} `:"")+p[0],p[1]]))}<p class="small">Soldiers move 60 m (6 zones) per Movement phase; vehicles move by speed class. Units on overwatch may attack during the enemy's Movement. Moving more than 10 m drops your cover.</p>
+  <h3>Range bands <span class="addition">table addition</span></h3>${tbl(["Distance","Band","Attack DC"],[["0–50 m","Close","10"],["51–150 m","Medium","14"],["151–300 m","Long","17"],["300 m+","Extreme","20"]])}
+  <h3>Suppression (Squad)</h3><p class="small">Every attack suppresses the target on a miss, and machine guns and explosives also suppress everyone near the target. Each weapon class has a cap it can't push suppression past. You are suppressed when Suppression exceeds your Grit modifier.</p>${tbl(["Class","Points per attack","Cap","Spread","Squad Wiki"],Object.values(SUPP).map(s=>[s.n,s.pts,s.cap,s.r?`${s.r} m`:"target only",s.src]))}<p class="small muted">Explosions suppress both teams. Suppression decays by ${S.game.suppDecay} each Cleanup.</p>
+  <h3>Health (Squad)</h3>${tbl(["State","Rule"],[["Bleeding","Below 75% HP after taking more than 10% damage. Lose 1 HP each Cleanup until bandaged. Anyone can bandage."],["Wounded","At half HP or less: disadvantage on Mobility. Only a medic's medical kit heals HP, and only after bleeding is stopped."],["Downed","At 0 HP. 3-round bleed-out clock that does not reset until you die and respawn. Massive damage kills outright."],["Revive","Medics revive in one action. Others stabilize with DC 15 Craft (DC 20 while suppressed), then a second success revives. Revived soldiers come back at about 20% HP."],["Dead","Costs 1 ticket, as does giving up. Respawn after 2 rounds at a Rally Point or your main for 1 ticket."]])}
+  <h3>Squad composition (aircav)</h3>${tbl(["Rule","Limit"],[["Squad size","9: 1 SL, Bravo 4 (anti-tank), Charlie 4 (support)"],["Medics","2 per squad"],["Machine Gunner, HAT, Combat Engineer, Marksman","1 per squad (HAT+ units get a second HAT)"],["Fire Support kits (LAT, Grenadier, Marksman)","3 per squad"],["Team size","50 soldiers"]])}
+  <h3>RAAS</h3><p class="small">The GM rolls one lane and one flag per cluster from the real layer. Each team starts owning its first flag. You can only attack the next flag in your chain. At Cleanup, each active flag moves ${CAP_STEP}% per soldier of advantage inside its capture zone (max 3), neutralizing before capturing. Ties are contested. Losing a flag costs tickets, and holding every flag wins.</p>
+  <h3>Factions</h3>${tbl(["Perk family","Playstyle","Perk"],Object.entries(ARCH).map(([k,v])=>[Object.entries(FACTIONS).filter(([,f])=>f[1]===k).map(([id])=>id).join(", "),v[0],v[1]]))}
+  <h3>Sources</h3><p class="small"><a href="https://squad.fandom.com/wiki/Suppression" target="_blank" rel="noopener">Squad Wiki: Suppression</a> · <a href="https://squad.fandom.com/wiki/Health_Management" target="_blank" rel="noopener">Health Management</a> · <a href="https://squad.fandom.com/wiki/Kit_Role_Selection" target="_blank" rel="noopener">Kit Role Selection</a> · <a href="https://squad.fandom.com/wiki/Air_Assault_(Unit_Type)" target="_blank" rel="noopener">Air Assault</a> · <a href="https://squadcalc.app" target="_blank" rel="noopener">squadcalc.app</a></p></div>`;
+}
+
+/* ============================== ENLIST ============================== */
+function squadMembers(n,sq,except){ return everyTok().filter(t=>isSoldier(t)&&t.team===n&&t.sq===sq&&t.id!==except); }
+function roleBlock(n,sq,ft,role,except){
+  const m=squadMembers(n,sq,except); const F=FIRETEAMS[ft];
+  if(m.length>=SQUAD_MAX) return "Squad is full (9)";
+  if(m.filter(t=>t.ft===ft).length>=F.size) return `${F.name} is full`;
+  if(!F.roles.includes(role)&&!(arch(T(n).f)==="pla"&&(ft==="B"||ft==="C")&&!["sl","crew","pilot"].includes(role))) return `Not a ${F.name} kit`;
+  const lim=(PER_SQUAD[role]||99)+(role==="hat"&&hasChar(n,"HAT+")?1:0); if(m.filter(t=>t.role===role).length>=lim) return `Limit ${lim} per squad`;
+  if(ROLES[role].kit==="fs"&&m.filter(t=>ROLES[t.role]?.kit==="fs").length>=3) return "Fire Support limit (3) reached";
+  if(teamSoldiers(n).filter(t=>t.id!==except).length>=TEAM_MAX) return "Team is at 50";
+  return null;
+}
+function openEnlist(existing){
+  const t=existing||{}; const teams=[1,2].filter(n=>T(n).ctl==="players"||S.me.isDM);
+  let team=t.team||(teams.includes(myTeam())?myTeam():teams[0]||1);
+  const st={...(t.stats||REC.rifle)}; let sq=t.sq||1, ft=t.ft||"B", role=t.role||"rifle";
+  const draw=()=>{
+    document.querySelectorAll("#modalBox [data-stat]").forEach(x=>st[x.dataset.stat]=+x.value);
+    const sqs=[...new Set(everyTok().filter(x=>isSoldier(x)&&x.team===team).map(x=>x.sq||1))]; const maxSq=Math.max(0,...sqs);
+    $("#modalBox").innerHTML=`<h2>${existing?"Edit soldier":"Enlist"}</h2>
+     <div class="grid2"><label class="f">Callsign<input type="text" id="enName" maxlength="32" value="${esc($("#enName")?.value??t.name??"")}" placeholder="Cpl. Example"></label>
+     <label class="f">Team<select id="enTeam" ${existing&&!S.me.isDM?"disabled":""}>${teams.map(n=>`<option value="${n}" ${n===team?"selected":""}>Team ${n} · ${esc(facName(T(n).f))}</option>`).join("")}</select></label></div>
+     <label class="f">Squad<select id="enSq">${Array.from({length:Math.min(6,maxSq+1)},(_,i)=>i+1).map(s=>`<option value="${s}" ${s===sq?"selected":""}>Squad ${s} (${squadMembers(team,s,t.id).length}/9)${s>maxSq?" · new":""}</option>`).join("")}</select></label>
+     <div class="sec"><h3>Fireteam</h3><div class="seg">${Object.entries(FIRETEAMS).map(([k,F])=>{ const n=squadMembers(team,sq,t.id).filter(x=>x.ft===k).length; return `<label><input type="radio" name="enFt" value="${k}" ${k===ft?"checked":""} ${n>=F.size?"disabled":""}> ${esc(F.name)} ${n}/${F.size}</label>`; }).join("")}</div></div>
+     <div class="sec"><h3>Kit</h3><div class="seg">${Object.entries(ROLES).map(([k,r])=>{ const why=roleBlock(team,sq,ft,k,t.id); return `<label title="${esc(why||r.core)}"><input type="radio" name="enRole" value="${k}" ${k===role?"checked":""} ${why?"disabled":""}> ${esc(r.name)}</label>`; }).join("")}</div><p class="small muted" id="enRoleInfo">${esc(ROLES[role].core)}</p></div>
+     <div class="sec"><div class="row" style="justify-content:space-between"><h3>Stats: assign 14, 13, 12, 10, 9, 8</h3><button class="btn sm" id="enRec">Use recommended</button></div><div class="stats">${STATS.map(([k,n])=>`<label class="stat" title="${esc(n)}"><small>${k}</small><select data-stat="${k}">${ARRAY.map(v=>`<option ${v===st[k]?"selected":""}>${v}</option>`).join("")}</select><em>Role bonus</em><input type="number" data-rb="${k}" value="${t.rb?.[k]||0}" min="-2" max="3" style="padding:2px 4px;text-align:center"></label>`).join("")}</div><div class="err" id="enErr"></div></div>
+     <label class="f">Max HP (8–14)<input type="number" id="enHp" min="8" max="14" value="${t.maxHp||12}"></label>
+     <div class="row"><button class="btn pri" id="enSave">${existing?"Save changes":"Deploy to map"}</button><button class="btn" id="enCancel">Cancel</button></div>`;
+    $("#enTeam").onchange=e=>{ team=+e.target.value; draw(); };
+    $("#enSq").onchange=e=>{ sq=+e.target.value; draw(); };
+    document.querySelectorAll("[name=enFt]").forEach(r=>r.onchange=()=>{ ft=r.value; const first=Object.keys(ROLES).find(k=>!roleBlock(team,sq,ft,k,t.id)); if(roleBlock(team,sq,ft,role,t.id)&&first) role=first; draw(); });
+    document.querySelectorAll("[name=enRole]").forEach(r=>r.onchange=()=>{ role=r.value; $("#enRoleInfo").textContent=ROLES[role].core; });
+    $("#enRec").onclick=()=>{ const rec=REC[role]; document.querySelectorAll("[data-stat]").forEach(s=>s.value=rec[s.dataset.stat]); };
+    $("#enCancel").onclick=()=>$("#modal").hidden=true;
+    $("#enSave").onclick=save;
+  };
+  const save=async()=>{
+    const stats={}; document.querySelectorAll("[data-stat]").forEach(s=>stats[s.dataset.stat]=+s.value);
+    const rb={}; document.querySelectorAll("[data-rb]").forEach(s=>{ const v=+s.value||0; if(v) rb[s.dataset.rb]=v; });
+    if(Object.values(stats).sort((a,b)=>b-a).join()!==ARRAY.join()){ $("#enErr").textContent="Each value from the array must be used once: 14, 13, 12, 10, 9, 8."; return; }
+    const name=$("#enName").value.trim(); if(!name){ $("#enErr").textContent="Give your soldier a callsign."; return; }
+    const why=roleBlock(team,sq,ft,role,t.id); if(why){ $("#enErr").textContent=why+". Pick another kit or fireteam."; return; }
+    const maxHp=Math.max(8,Math.min(14,+$("#enHp").value||12));
+    const base={name,role,team,sq,ft,faction:fac(T(team).f),stats,rb,maxHp};
+    if(existing){ await patchTok(existing,{...base,hp:Math.min(existing.hp,maxHp),ammo:ROLES[role].sp?.ammo??null,dress:ROLES[role].dress}); }
+    else { const c=startPos(team); const id=rid(); const tok={...base,id,kind:"pc",owner:S.me.id,map:S.game.map,x:c.x,y:c.y,hp:maxHp,supp:0,cover:"none",status:"active",ammo:ROLES[role].sp?.ammo??null,dress:ROLES[role].dress,used:{}};
+      S.tokens.set(id,tok); S.selected=id; renderToken(tok); await queued(id,()=>colTokens().doc(id).set(tok));
+      if(S.me.id&&!S.players.has(S.me.id)) await joinTeam(team,true);
+      addLog({kind:"system",actor:name,result:"narration",text:`${name} (${ROLES[role].name}) joins Squad ${sq} ${FIRETEAMS[ft].name}, ${teamTag(team)}`,detail:"",notes:""}); }
+    $("#modal").hidden=true; S.tab="sheet"; renderTabs(); renderPanel(); renderHeader();
+  };
+  $("#modal").hidden=false; draw(); $("#enName").focus();
+}
+function startPos(n){ const L_=raasLayerObj(); const m=raasOn()&&L_?Object.values(L_.mains).find(x=>x.team===n):null; const j=()=>Math.round(Math.random()*30-15);
+  if(m) return {x:Math.round(m.x)+j(),y:Math.round(m.y)+j()}; const c=xy(L_map.getCenter()); return {x:Math.round(c.x)+j(),y:Math.round(c.y)+j()}; }
+async function joinTeam(n,quiet){ if(!S.me.id){ toast("Sign in to join a team.",true); return; } S.players.set(S.me.id,{team:n}); await queued("players",()=>S.db.collection("players").doc(S.me.id).set({team:n,ts:Date.now()})); if(!quiet) toast(`You're commanding Team ${n}.`); renderAllTokens(); renderHeader(); schedulePanel(); renderRaas(); }
+
+/* ============================== ACTIONS ============================== */
+const sel=()=>findTok(S.selected)||myPC();
+const opt=id=>$(id)?.checked;
+const near=(a,b,r)=>dist(a,b)<=r;
+function needAct(t){ if(canActNow(t)) return true; toast(`${label(t)} can only act during ${teamTag(t.team)}'s Action phase.`,true); return false; }
+async function spawnTok(base,hidden){ if(hidden){ base._hidden=true; S.hidden.set(base.id,base); renderToken(base); const {_hidden,...doc}=base; await queued(base.id,()=>colHidden().doc(base.id).set(doc)); } else { S.tokens.set(base.id,base); renderToken(base); await queued(base.id,()=>colTokens().doc(base.id).set(base)); } }
+function npcSoldier(n,role,tier,sq,ft,x,y,name){ const hp=TIERS[tier].hp; return {id:rid(),kind:"npc",role,tier,team:n,sq,ft,faction:fac(T(n).f),map:S.game.map,x,y,hp,maxHp:hp,status:"active",cover:"none",supp:0,ammo:ROLES[role].sp?.ammo??null,dress:ROLES[role].dress,name}; }
+const ACTIONS={
+  enlist:()=>openEnlist(), editpc:()=>openEnlist(sel()), tab:el=>{ S.tab=el.dataset.v; renderTabs(); renderPanel(); },
+  join:el=>joinTeam(+el.dataset.v),
+  hp:el=>{const t=sel(); const hp=Math.max(0,Math.min(t.maxHp,t.hp+ +el.dataset.v)); const p={hp}; if(hp>0&&t.status==="downed") Object.assign(p,{status:"active",bleed:null}); if(hp===0&&isSoldier(t)&&t.status==="active"){ const b=t.bleedLeft??3; Object.assign(p,{status:"downed",bleed:b,bleedLeft:b,stabilized:false}); } if(hp===0&&t.kind==="vehicle") p.status="dead"; if(hp>0&&t.kind==="vehicle"&&t.status==="dead") p.status="active"; patchTok(t,p);},
+  supp:el=>{const t=sel(); patchTok(t,{supp:Math.max(0,(t.supp||0)+ +el.dataset.v)});},
+  cover:el=>patchTok(sel(),{cover:el.dataset.v}),
+  attack:()=>{const a=sel(); if(!needAct(a)) return; const o={flank:opt("#optFlank"),spotter:opt("#optSpot")}; pickTarget(`${label(a)}: click a target.`,t=>attack(a,t,o));},
+  special:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick the ${ROLES[a.role].sp.name} target.`,t=>attack(a,t,{mode:"special"}));},
+  suppress:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick the target to suppress (double suppression, 20 m area).`,t=>attack(a,t,{suppressive:true}));},
+  bound:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick the target for two bursts.`,async t=>{ await attack(a,t,{}); await attack(findTok(a.id)||a,findTok(t.id)||t,{}); });},
+  setup:()=>{const t=sel(); if(!t.setup&&!needAct(t)) return; patchTok(t,{setup:!t.setup}); addLog({kind:"system",actor:label(t),result:"narration",text:`${label(t)} ${t.setup?"deploys the bipod":"packs up the bipod"}`,detail:"",notes:""});},
+  recover:()=>{const t=sel(); if(!needAct(t)) return; patchTok(t,{supp:0}); addLog({kind:"check",actor:label(t),result:"success",text:`${label(t)} spends the action in cover and shakes off suppression`,detail:"",notes:""});},
+  overwatch:()=>{const t=sel(); const v=!t.overwatch; if(v&&!needAct(t)) return; patchTok(t,{overwatch:v}); if(v) addLog({kind:"system",actor:label(t),result:"narration",text:`${label(t)} goes on overwatch`,detail:"May attack during the enemy's Movement phase",notes:""});},
+  treat:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick who to bandage (yourself or an ally within 10 m).`,t=>treat(a,t));},
+  heal:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick who to treat with the medical kit.`,t=>heal(a,t));},
+  drag:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick a downed ally within 10 m to drag to you.`,t=>{ if(t.status!=="downed"||t.team!==a.team){toast("Pick a downed teammate.",true);return;} if(!near(a,t,ZONE)){toast("Get within 10 m first.",true);return;} patchTok(t,{x:a.x+3,y:a.y+3}); addLog({kind:"system",actor:label(a),result:"narration",text:`${label(a)} drags ${label(t)} into cover`,detail:"",notes:""}); });},
+  giveup:async()=>{const t=sel(); await patchTok(t,{status:"dead",bleed:0,bleedLeft:0,deadRound:S.game.round}); const tx=await loseTickets(t.team,1,"gave up"); addLog({kind:"system",actor:label(t),result:"fumble",text:`${label(t)} gives up`,detail:tx||"",notes:""});},
+  check:()=>{const t=sel(); skillCheck(t,$("#ckStat").value,+$("#ckDc").value,{adv:opt("#ckAdv"),dis:opt("#ckDis")});},
+  aura:()=>{const t=sel(); patchTok(t,{auraRound:S.game.round,auraUsed:[]}); addLog({kind:"system",actor:label(t),result:"narration",text:`${label(t)} takes command: allies within ${EARSHOT} m get +1 on their next roll this round`,detail:"",notes:""});},
+  rally:()=>{const t=sel(); const m={id:rid(),kind:"marker",mtype:"rally",team:t.team,name:`Rally (${label(t)})`,map:S.game.map,x:t.x+12,y:t.y+12};
+    spawnTok(m,false); patchTok(t,{used:{...(t.used||{}),rally:true}}); addLog({kind:"system",actor:label(t),result:"narration",text:`Rally Point placed at ${gridRef(m.x,m.y)}`,detail:"",notes:""});},
+  cpcall:()=>{const t=sel(); const u=unitData(t.team); const assets=u?.ca?.length?u.ca:["Artillery barrage","Recon drone"];
+    $("#modalBox").innerHTML=`<h2>Call in support</h2><p class="muted small">${esc(teamTag(t.team))} has ${T(t.team).cp} Command Points. Strikes deal 3d6 explosive damage to everyone within 25 m of the target.</p><div class="seg">${assets.map((a,i)=>{ const air=/F\/A|Hornet|Apache|Cobra|helicopter|Su-|J-|jet|gun run|rocket strike|Typhoon|Harrier|A-10/i.test(a); const cost=air&&arch(T(t.team).f)==="us"?0:1; return `<label><input type="radio" name="ca" value="${i}" data-cost="${cost}" ${i?"":"checked"}> ${esc(a)} · ${cost} CP</label>`; }).join("")}</div><div class="row"><button class="btn pri" id="caGo">Pick target</button><button class="btn" id="caX">Cancel</button></div>`;
+    $("#modal").hidden=false; $("#caX").onclick=()=>$("#modal").hidden=true;
+    $("#caGo").onclick=()=>{ const r=document.querySelector("[name=ca]:checked"); const a=assets[+r.value], cost=+r.dataset.cost; if(T(t.team).cp<cost){ toast("Not enough Command Points.",true); return; } $("#modal").hidden=true;
+      if(/recon|uav|drone/i.test(a)){ saveTeam(t.team,{cp:T(t.team).cp-cost}); addLog({kind:"system",actor:label(t),result:"narration",text:`${a} is up. GM, reveal enemies within 300 m of ${label(t)}.`,detail:"",notes:`−${cost} CP`}); if(S.me.isDM) everyTok().filter(o=>o._hidden&&dist(o,t)<=300).forEach(o=>moveVault(o,false)); return; }
+      pickTarget(`${a}: click the strike point.`,async p=>{ await saveTeam(t.team,{cp:T(t.team).cp-cost}); const hits=everyTok().filter(o=>(isSoldier(o)||o.kind==="vehicle")&&o.status!=="dead"&&tokOnMap(o)&&dist(o,p)<=25); const parts=[];
+        for(const o of hits) parts.push(`${label(o)}: ${await applyDamage(t,o,false,{cls:"explosive"},"3d6")}`); const s=applySupp(t,{...p,id:"strike",team:0},"explosive",false,1,40);
+        addLog({kind:"attack",actor:label(t),result:"crit",text:`${a} hits ${gridRef(p.x,p.y)}`,detail:parts.join(" · ")||"no one in the blast",notes:[`−${cost} CP`,s].filter(Boolean).join(" · ")}); },true); };},
+  versatile:async()=>{const t=sel(); const lf=S.lastFail; if(!lf||lf.actorId!==t.id) return; await patchTok(t,{used:{...(t.used||{}),versatile:true}}); S.lastFail=null; skillCheck(t,lf.stat,lf.dc,{...lf.opts,label:"Versatile reroll"});},
+  frag:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick where the frag lands (10 m blast).`,async t=>{
+      const m=dist(a,t); if(m>40){ toast(`Too far to throw: ${Math.round(m)} m (max 40 m).`,true); return; }
+      const c=rollCheck(a,{stat:"MRK",dc:10}); const hits=everyTok().filter(o=>isSoldier(o)&&o.status!=="dead"&&tokOnMap(o)&&near(o,t,ZONE)); patchTok(a,{ammo:Math.max(0,(a.ammo||0)-1)});
+      const parts=[]; if(c.ok) for(const o of hits) parts.push(`${label(o)}: ${await applyDamage(a,o,false,{cls:"explosive"},"1d6+1")}`); const s=applySupp(a,t,"explosive",false);
+      addLog({kind:"attack",actor:label(a),result:c.ok?"hit":"miss",text:`${label(a)} throws a frag at ${gridRef(t.x,t.y)}${c.ok?"":" (lands wide)"}`,detail:c.detail+" → "+(parts.join(" · ")||"no one hurt"),notes:[...c.notes,s].filter(Boolean).join(" · ")});});},
+  ammobag:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick a teammate within 10 m to resupply.`,t=>{ if(!near(a,t,ZONE)){toast("Get within 10 m first.",true);return;} if(!isSoldier(t)||t.team!==a.team){toast("Pick a teammate.",true);return;} patchTok(t,{ammo:ROLES[t.role].sp?.ammo??null,dress:ROLES[t.role].dress}); patchTok(a,{used:{...(a.used||{}),ammobag:true}}); addLog({kind:"system",actor:label(a),result:"success",text:`${label(a)} resupplies ${label(t)}: special rounds and field dressings restocked`,detail:"",notes:""});});},
+  fortify:()=>{const a=sel(); if(!needAct(a)) return; if(T(a.team).supply<1){toast("No Supply Points left.",true);return;} pickTarget(`${label(a)}: pick a soldier within 10 m to dig in (hard cover).`,async t=>{ if(!near(a,t,ZONE)){toast("Get within 10 m first.",true);return;}
+      const c=await skillCheck(a,"CRF",14,{label:`Fortify ${label(t)}'s position`}); saveTeam(a.team,{supply:T(a.team).supply-1}); if(c.ok) patchTok(t,{cover:"hard"});});},
+  repair:()=>{const a=sel(); if(!needAct(a)) return; pickTarget(`${label(a)}: pick a vehicle within 10 m.`,t=>{ if(t.kind!=="vehicle"){toast("That's not a vehicle.",true);return;} if(!near(a,t,ZONE)){toast("Get within 10 m first.",true);return;} if(t.status==="dead"){toast("That vehicle is destroyed.",true);return;}
+      const hp=Math.min(t.maxHp,t.hp+1); patchTok(t,{hp}); addLog({kind:"check",actor:label(a),result:"success",text:`${label(a)} repairs ${label(t)} (+1 HP, now ${hp}/${t.maxHp})`,detail:"Engineers repair 1 HP per round",notes:""});});},
+  recon:()=>{const t=sel(); skillCheck(t,"AWR",14,{label:"Eyes in the Sky recon (GM reveals contacts on success)"});},
+  respawn:el=>{const t=sel(); let p;
+    if(el.dataset.v==="main"){ const m=Object.values(raasLayerObj()?.mains||{}).find(x=>x.team===t.team); if(!m){toast("No main base on this layer.",true);return;} p={x:m.x,y:m.y}; }
+    else { const rp=everyTok().find(m=>m.kind==="marker"&&m.mtype==="rally"&&m.team===t.team&&m.map===S.game.map); if(!rp){toast("Your team has no Rally Point on this map.",true);return;} p=rp; }
+    patchTok(t,{x:Math.round(p.x)+8,y:Math.round(p.y)-8,hp:t.maxHp,status:"active",supp:0,bleed:null,bleedLeft:3,bleeding:false,stabilized:false,cover:"none",ammo:ROLES[t.role].sp?.ammo??null,dress:ROLES[t.role].dress}); loseTickets(t.team,1,"respawn"); addLog({kind:"system",actor:label(t),result:"narration",text:`${label(t)} respawns at the ${el.dataset.v==="main"?"main base":"Rally Point"} (−1 ticket)`,detail:"",notes:""});},
+  rename:()=>{$("#renameRow").hidden=false; $("#renameInput").focus();},
+  renameSave:()=>{const v=$("#renameInput").value.trim(); if(v){ $("#renameInput").blur(); patchTok(sel(),{name:v}); }},
+  restore:()=>{const t=sel(); patchTok(t,{hp:t.maxHp,status:"active",supp:0,bleed:null,bleedLeft:3,bleeding:false,stabilized:false});},
+  remove:async el=>{const t=sel(); if(!el.dataset.armed){ el.dataset.armed=1; el.textContent="Click again to remove"; return; }
+    (t._hidden?S.hidden:S.tokens).delete(t.id); S.selected=null; renderAllTokens(); renderPanel(); await queued(t.id,()=>refOf(t).delete());},
+  hide:()=>moveVault(sel(),true), reveal:()=>moveVault(sel(),false),
+  die:el=>{const v=el.dataset.v; const t=sel(); const n=Math.max(1,Math.min(20,+$("#dN").value||1)); const m=+$("#dMod").value||0; const lbl=$("#dLbl").value.trim();
+    const expr=v==="2d20"?"2d20":`${n}d${v}${m?sgn(m):""}`; const r=rollExpr(expr);
+    addLog({kind:"roll",actor:t?label(t):"Dice tray",result:"",text:`${lbl||"Rolls"} ${expr}: ${r.total}`,detail:r.text,notes:""});},
+  rollRaas:()=>{ const id=$("#gmLayer").value, lane=$("#gmLane").value; const R=rollRaas(id,lane); if(!R) return; const L_=layersFor(S.game.map).find(l=>l.id===id);
+    const teams=clone(S.game.teams); [1,2].forEach(n=>{ let t=L_.t[n-1]; if(arch(teams[n].f)==="mil") t=Math.round(t*1.1); teams[n].tickets=t; teams[n].start=t; });
+    saveGame({raas:R,teams,mission:"RAAS",round:1,phase:0,flagTickets:+$("#gmFlagT").value||0}); addLog({kind:"system",actor:"GM",result:"narration",text:`${L_.n}: lane ${R.lane} rolled`,detail:R.chain.map((f,i)=>`${i+1} ${f.n}`).join(" → "),notes:`Tickets ${teams[1].tickets} / ${teams[2].tickets}`}); },
+  clearRaas:()=>saveGame({raas:null}),
+  toMain:async()=>{ for(const t of everyTok()) if((isSoldier(t)||t.kind==="vehicle")&&t.team&&alive(t)){ const p=startPos(t.team); await patchTok(t,{x:p.x,y:p.y,map:S.game.map}); } renderAllTokens(); },
+  res:el=>{const n=+el.dataset.n, k=el.dataset.k; saveTeam(n,{[k]:Math.max(0,T(n)[k]+ +el.dataset.v)});},
+  spawnSquad:async el=>{ const n=+el.dataset.n; const tier=document.querySelector(`[data-tier="${n}"]`).value; const sq=Math.max(0,...everyTok().filter(t=>isSoldier(t)&&t.team===n).map(t=>t.sq||0))+1; const c=startPos(n);
+    const hidden=S.game.mode==="gm"&&n===2&&arch(T(n).f)==="ins";
+    const slots=[["SL","sl"],...FIRETEAMS.B.tmpl.map(r=>["B",r]),...FIRETEAMS.C.tmpl.map(r=>["C",r])];
+    let i=0; for(const [ft,role] of slots){ const a=i*(2*Math.PI/9); await spawnTok(npcSoldier(n,role,tier,sq,ft,Math.round(c.x+Math.cos(a)*18),Math.round(c.y+Math.sin(a)*18),`${fac(T(n).f)} ${sq}-${ROLES[role].abbr}${i>0?i:""}`),hidden); i++; }
+    toast(`Squad ${sq} deployed for Team ${n}${hidden?" (hidden)":""}.`); },
+  deploy:async el=>{ const n=+el.dataset.n; const u=unitData(n); const [nm,cnt,vt,tix]=u.v[+el.dataset.i]; const vtype=VTYPE[vt]||"apc"; const used={...(T(n).used||{})}; if((used[nm]||0)>=cnt) return;
+    used[nm]=(used[nm]||0)+1; await saveTeam(n,{used}); const c=startPos(n); const hp=VCLASS[vtype].hp+(arch(T(n).f)==="ru"?2:0);
+    await spawnTok({id:rid(),kind:"vehicle",vtype,team:n,faction:fac(T(n).f),name:nm,tickets:tix,map:S.game.map,x:c.x,y:c.y,hp,maxHp:hp,status:"active"},false); toast(`${nm} deployed.`); },
+  spawn:async()=>{
+    const [kind,type]=$("#spType").value.split(":"); const tier=$("#spTier").value; const n=+$("#spTeam").value; const cnt=Math.max(1,Math.min(12,+$("#spCount").value||1));
+    const hidden=opt("#spHidden")||(kind==="npc"&&n&&arch(T(n).f)==="ins"&&S.game.mode==="gm"); const c=xy(L_map.getCenter());
+    for(let i=0;i<cnt;i++){ const a=i*(2*Math.PI/cnt), r=cnt>1?18:0; const x=Math.round(c.x+Math.cos(a)*r), y=Math.round(c.y+Math.sin(a)*r);
+      if(kind==="npc") await spawnTok(npcSoldier(n||2,type,tier,0,"X",x,y,`${n?fac(T(n).f):"NPC"} ${ROLES[type].abbr} ${i+1}`),hidden);
+      else await spawnTok({id:rid(),kind:"marker",mtype:type,team:type==="obj"?0:n,name:`${MARKERS[type][0]}${cnt>1?" "+(i+1):""}`,map:S.game.map,x,y},hidden); }
+    toast(`Spawned ${cnt}${hidden?" (hidden)":""}.`); },
+  saveBrief:()=>{ const b=$("#gmBrief").value, m=$("#gmMission").value; $("#gmBrief").blur(); saveGame({briefing:b,mission:m}); toast("Mission saved."); },
+  sampleMission:()=>{ saveGame({mission:"Invasion",briefing:"HOLD THE RIDGE\nObjective: capture and hold the hilltop FOB for 6 rounds.\nSetup: 5 PCs, 30 tickets, 10 Supply Points.\nEnemy: two waves of 6 rank-and-file plus one veteran squad; an APC arrives on round 4.\nTwist: radio interference from round 3. The Squad Leader needs a COM check each turn to coordinate.",teams:{1:{...T(1),tickets:30,start:30,supply:10},2:{...T(2)}},round:1,phase:0}); toast('Loaded "Hold the Ridge".'); },
+  event:()=>{ const r=d(6); addLog({kind:"roll",actor:"GM",result:"crit",text:`Random event: ${S.game.events[r-1]}`,detail:`d6 [${r}]`,notes:""}); },
+  saveEvents:()=>{ const evs=[...document.querySelectorAll("[data-ev]")].map(i=>i.value.trim()||"—"); document.activeElement.blur(); saveGame({events:evs}); toast("Event table saved."); },
+  newScene:async()=>{ for(const t of everyTok()) if(t.used&&(t.used.versatile||t.used.ammobag)){ const u={...t.used}; delete u.versatile; delete u.ammobag; await patchTok(t,{used:u}); } addLog({kind:"system",actor:"GM",result:"narration",text:"New scene. Once-per-scene abilities are ready again.",detail:"",notes:""}); },
+  resetRound:()=>saveGame({round:1,phase:0}),
+  clearDead:async()=>{ for(const t of everyTok()) if(t.kind!=="pc"&&t.kind!=="marker"&&t.status==="dead"){ (t._hidden?S.hidden:S.tokens).delete(t.id); await queued(t.id,()=>refOf(t).delete()); } renderAllTokens(); },
+  clearLog:async el=>{ if(!el.dataset.armed){ el.dataset.armed=1; el.textContent="Click again to clear"; return; } const snap=await S.db.collection("rolls").get(); for(const dd of snap.docs) await S.db.collection("rolls").doc(dd.id).delete().catch(()=>{}); toast("Log cleared."); },
+  narrate:async el=>{ el.disabled=true; el.textContent="Narrating…"; try{
+      const recent=S.rolls.slice(0,8).reverse().map(r=>`${r.text}${r.detail?` (${r.detail})`:""}`).join("\n")||"No action yet.";
+      const res=await S.sample(`You are the Game Master of a gritty tabletop RPG based on the video game Squad. Map: ${curMap().name}. ${teamTag(1)} vs ${teamTag(2)}. Round ${S.game.round}.\nRecent events, oldest first:\n${recent}\n\nWrite a vivid 3-5 sentence recap as tense radio chatter and battlefield narration. Use only the names and outcomes above; don't invent new casualties. Plain text, no markdown.`,{modelTier:"quick",cache:false});
+      S.narration=res.text.trim(); } catch(e){ toast(e?.code==="not_granted"?"The narrator wasn't allowed. Check the page's permissions.":"The narrator couldn't respond. Try again in a moment.",true); }
+    renderPanel(); },
+  postNarration:()=>{ addLog({kind:"system",actor:"Narrator",result:"narration",text:S.narration,detail:"",notes:""}); S.narration=""; renderPanel(); },
+};
+async function moveVault(t,toHidden){
+  const {_hidden,...doc}=t; const from=refOf(t);
+  if(toHidden){ S.tokens.delete(t.id); S.hidden.set(t.id,{...doc,_hidden:true}); await queued(t.id,async()=>{ await colHidden().doc(t.id).set(doc); await from.delete(); }); }
+  else { S.hidden.delete(t.id); S.tokens.set(t.id,doc); await queued(t.id,async()=>{ await colTokens().doc(t.id).set(doc); await from.delete(); }); addLog({kind:"system",actor:"GM",result:"fumble",text:`Contact! ${label(t)} spotted at ${gridRef(t.x,t.y)}`,detail:"",notes:""}); }
+  renderAllTokens(); schedulePanel();
+}
+$("#pane").addEventListener("click",e=>{ const b=e.target.closest("[data-act]"); if(!b||b.disabled) return; const f=ACTIONS[b.dataset.act]; if(f) f(b); });
+$("#pane").addEventListener("change",e=>{ const el=e.target;
+  if(el.id==="gmMap"){ saveGame({map:el.value}); S.selected=null; }
+  else if(el.name==="gmMode"){ const m=el.value; const teams=clone(S.game.teams); teams[1].ctl="players"; teams[2].ctl=m==="gm"?"gm":m==="ai"?"ai":"players"; saveGame({mode:m,teams}); }
+  else if(el.id==="gmFree") saveGame({freeMove:el.checked});
+  else if(el.id==="gmAll"){ S.showAllFlags=el.checked; renderRaas(); }
+  else if(el.id==="gmLayer"){ schedulePanel(); }
+  else if(el.id==="gmDecay"){ saveGame({suppDecay:Math.max(0,Math.min(5,+el.value||0))}); }
+  else if(el.id==="gmFlagT"){ saveGame({flagTickets:Math.max(0,+el.value||0)}); }
+  else if(el.dataset.tf){ const n=+el.dataset.tf; const f=el.value; const first=Object.entries(S.units||{}).find(([,u])=>u.f===f&&u.t==="Air Assault")||Object.entries(S.units||{}).find(([,u])=>u.f===f); saveTeam(n,{f,u:first?first[0]:"",used:{}}); }
+  else if(el.dataset.tu){ saveTeam(+el.dataset.tu,{u:el.value,used:{}}); }
+});
+$("#enlistBtn").onclick=()=>{ const p=myPC(); if(p){ S.selected=p.id; S.tab="sheet"; renderTabs(); renderPanel(); renderAllTokens(); if(tokOnMap(p)) L_map.panTo(ll(p.x,p.y)); } else openEnlist(); };
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{ S.tab=b.dataset.tab; renderTabs(); renderPanel(); });
+document.querySelectorAll(".tools button").forEach(b=>b.onclick=()=>{ S.tool=b.dataset.tool; document.querySelectorAll(".tools button").forEach(x=>x.classList.toggle("on",x===b)); rulerLayer.clearLayers(); ruler=null; L_map.getContainer().style.cursor=S.tool==="select"?"":"crosshair"; });
+
+/* ============================== BOOT ============================== */
+function mergeGame(d){ const g={...clone(DEFAULT_GAME),...d}; g.teams={1:{...team0(),...(DEFAULT_GAME.teams[1]),...(d.teams?.[1]||{})},2:{...team0(),...DEFAULT_GAME.teams[2],...(d.teams?.[2]||{})}};
+  if(!d.teams&&d.tickets!=null){ g.teams[1].tickets=d.tickets; g.teams[1].start=d.ticketsStart||d.tickets; g.teams[1].supply=d.supply??10; g.teams[1].cp=d.command??2; } if(g.phase>5) g.phase=0; return g; }
+function subscribe(){
+  S.db.doc("game/state").onSnapshot(s=>{ if(s.exists) S.game=mergeGame(s.data()); renderHeader(); applyMap(); renderRaas(); renderAllTokens(); schedulePanel(); },e=>console.warn(e));
+  colTokens().onSnapshot(s=>{ S.tokens=new Map(s.docs.map(d=>[d.id,normTok({...d.data(),id:d.id})])); renderAllTokens(); schedulePanel(); renderHeader(); },e=>console.warn(e));
+  if(S.me.isDM) colHidden().onSnapshot(s=>{ S.hidden=new Map(s.docs.map(d=>[d.id,normTok({...d.data(),id:d.id,_hidden:true})])); renderAllTokens(); schedulePanel(); },e=>console.warn(e));
+  S.db.collection("players").onSnapshot(s=>{ S.players=new Map(s.docs.map(d=>[d.id,d.data()])); renderAllTokens(); renderHeader(); renderRaas(); schedulePanel(); },e=>console.warn(e));
+  S.db.collection("rolls").orderBy("ts","desc").limit(60).onSnapshot(s=>{ S.rolls=s.docs.map(d=>d.data()); if(S.tab==="log") schedulePanel(); },e=>console.warn(e));
+}
+async function seedLocal(){
+  await S.db.doc("game/state").set({...clone(DEFAULT_GAME),mode:"ai",teams:{1:{...team0()},2:{...team0(),f:"RGF",u:"RGF_LO_CombinedArms",ctl:"ai"}},briefing:"Solo preview against the AI. Share the artifact with your squad to play live."});
+  const c={x:2050,y:2050};
+  [["Sgt. Hale","sl","SL"],["Cpl. Example","medic","C"],["Pte. Okafor","mg","C"]].forEach(([name,role,ft],i)=>{ const id="demo"+i; S.db.collection("tokens").doc(id).set({id,kind:"pc",team:1,sq:1,ft,faction:"USA",owner:"local",map:"gorodok",name:name+" (example)",role,stats:REC[role],rb:{},maxHp:12,hp:12,x:c.x+i*14,y:c.y+i*10,supp:0,cover:"none",status:"active",ammo:ROLES[role].sp?.ammo??null,dress:ROLES[role].dress,used:{}}); });
+  ["rifle","lat","ar"].forEach((role,i)=>{ const t=npcSoldier(2,role,"rnf",1,i?"B":"SL",c.x+140+i*16,c.y-100+i*10,`Example RGF ${ROLES[role].abbr}`); t.map="gorodok"; S.db.collection("tokens").doc(t.id).set(t); });
+}
+async function boot(){
+  initMap(); renderHeader(); renderPanel(); applyMap(); loadData();
+  const cl=window.claude;
+  const [db,user,room,sample]=cl?.use?await Promise.all(["db","user","room","sample"].map(n=>cl.use(n).catch(()=>null))):[null,null,null,null];
+  if(db){ S.db=db; S.user=user; S.room=room; S.sample=sample;
+    S.me.id=user?await user.id():null; S.me.isDM=user?await user.canEdit():false;
+    const can=user?await user.can("data.write"):null; if(can===false) S.readOnly=true;
+  } else { S.db=FakeDB(); S.me={id:"local",isDM:true}; S.sample=sample; await seedLocal(); }
+  subscribe(); renderHeader(); renderTabs(); renderPanel();
+  if(S.room){
+    S.room.on("ping",m=>{ if(m.sameTab) return; const v=m.data||{}; if(v.map===S.game.map&&isFinite(v.x)&&isFinite(v.y)) showPing({x:+v.x,y:+v.y}); });
+    S.room.onPeers(async ch=>{ const ids=ch.peers.map(p=>p.by).filter(Boolean); const ps=S.user&&ids.length?await S.user.profiles(ids):{};
+      $("#peers").innerHTML=""; ch.peers.filter(p=>p.kind==="viewer").slice(0,8).forEach(p=>{ const pr=ps[p.by]; const img=document.createElement("img"); img.src=pr?.avatarUrl||""; img.alt=""; img.title=(pr?.name||"Someone")+(p.isMe?" (you)":""); $("#peers").appendChild(img); });
+      cursorLayer.clearLayers(); ch.peers.filter(p=>!p.isMe&&Array.isArray(p.presence?.cur)&&p.presence.map===S.game.map).forEach(p=>{ const pr=ps[p.by]; const [x,y]=p.presence.cur.map(Number); if(!isFinite(x)||!isFinite(y)) return;
+        const el=document.createElement("div"); el.className="cursor"; const dot=document.createElement("i"); dot.style.background=pr?.color||"#fff"; const nm=document.createElement("span"); nm.textContent=pr?.name||"Someone"; el.append(dot,nm);
+        L.marker(ll(x,y),{interactive:false,icon:L.divIcon({className:"",iconSize:null,iconAnchor:[5,5],html:el.outerHTML})}).addTo(cursorLayer); });
+    },()=>{});
+  }
+}
+boot();
+</script>
