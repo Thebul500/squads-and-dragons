@@ -9,7 +9,7 @@ const S = {
 const HOOK = {unit(){}, gone(){}, doc(){}, log(){}};
 const W = {
   sink:null, group:null, stack:[], replaying:false,
-  begin(label){ this.group={label,ops:[],ts:Date.now()}; },
+  begin(label){ this.group={id:Date.now().toString(36)+"."+(this.n=(this.n||0)+1),label,ops:[],ts:Date.now()}; },
   end(){ const g=this.group; this.group=null; if(g&&g.ops.length){ this.stack.push(g); if(this.stack.length>20) this.stack.shift(); } return g; },
   rec(op){ if(this.group&&!this.replaying) this.group.ops.push(op); },
   patch(u,patch){
@@ -58,7 +58,7 @@ function statBonus(u,k,scope){
   if(u.kind==="vehicle") return 2; return 0;
 }
 const gritMod = u => u.kind==="vehicle"?2:statBonus(u,"GRT","suppression");
-const isSuppressed = u => (u.supp||0)>gritMod(u);
+const isSuppressed = u => (u.supp||0)>Math.max(0,gritMod(u)); // no points, no suppression, whatever the Grit modifier
 function maxHpFor(u){ if(u.kind==="pc") return clamp(u.stats?.GRT||12,8,14); if(u.kind==="npc") return TIERS[u.tier]?.hp||6; return u.maxHp; }
 function coverBonus(u){ return u.cover==="hard"?4:u.cover==="light"?2:0; }
 function defense(u,{ignoreCover}={}){

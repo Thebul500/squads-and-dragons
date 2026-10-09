@@ -103,6 +103,8 @@ const GAMETYPES = {
 const MISSIONS = [["Advance and Secure","Capture a chain of points in order"],["Invasion","Attackers push; defenders have limited tickets and a fortified FOB"],["Skirmish","Small-scale clash in a compact area"],["Insurgency","Find and destroy hidden caches while enemies spawn from nowhere"],["Convoy Defense","Protect or ambush a supply line"]];
 const EVENTS = ["Friendly fire incident","Enemy reinforcement","Supply drop","Weather change","Radio jam","Civilian presence"];
 const CAP_STEP = 25;
+const TABLE_SIDE = 70;          // add: "table" tickets = layer tickets x (larger side's soldiers / this)
+const TABLE_TC = .625;          // add: TC layers carry 400 tickets to RAAS's 250 (longer matches); table scale brings them to RAAS size
 const team0 = () => ({f:"USA",u:"USA_LO_AirAssault",ctl:"players",start:{tickets:250,supply:10,cp:2},epoch:1,used:{},wrecks:[]});
 const DEFAULTS = {
   game:{map:"gorodok",mode:"gm",type:"free",mission:"Skirmish",briefing:"",events:EVENTS,suppDecay:2,flagTickets:20,freeMove:false,fog:false,ticketScale:"layer",turnSeconds:0,npcRespawn:true,minutesPerRound:2,scene:1,hostNote:""},

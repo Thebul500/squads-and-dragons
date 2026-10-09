@@ -2,18 +2,20 @@
 function auraFor(u){ if(!isSoldier(u)) return null; const p=posOf(u);
   return [...S.units.values()].find(o=>isSoldier(o)&&o.role==="sl"&&o.id!==u.id&&o.team===u.team&&o.auraRound===S.turn.round&&alive(o)&&o.map===u.map&&dist(posOf(o),p)<=EARSHOT&&!(o.auraUsed||[]).includes(u.id))||null; }
 /** d20 + stat (+ role bonus) vs DC, with the sheet's advantage/disadvantage sources applied. */
-function rollCheck(actor,{stat,dc,adv,dis,scope,extra=0,label:lbl}){
-  const notes=[]; let bonus=statBonus(actor,stat,scope)+extra;
+function rollCheck(actor,{stat,dc,adv,dis,scope,extra=0,label:lbl,redo}){
+  const adv0=!!adv, dis0=!!dis, notes=[]; let bonus=statBonus(actor,stat,scope)+extra;
   if(isSuppressed(actor)){ dis=true; notes.push("suppressed: disadvantage"); }
   if(stat==="MOB"&&actor.maxHp&&actor.hp<=actor.maxHp/2&&isSoldier(actor)){ dis=true; notes.push("wounded: disadvantage on Mobility"); }
   const v=vehOf(actor); if(v&&(vstate(v)==="DAMAGED"||vstate(v)==="CRITICAL")){ bonus-=2; notes.push("vehicle damaged: −2 crew checks"); }
   const sl=auraFor(actor); let aura=0; if(sl){ aura=1; notes.push(`${label(sl)}'s Command Aura +1`); W.patch(sl,{auraUsed:[...(sl.auraUsed||[]),actor.id]}); }
   const r=d20(adv,dis); const total=r.value+bonus+aura; const ok=r.value===20||(r.value!==1&&total>=dc);
+  // Rifleman Versatile: a PC's last failed check this round can be rerolled with the same modifiers; `redo` replays what success would have done
+  if(!ok&&actor.kind==="pc"&&redo!==false) W.patch(actor,{lastFail:{stat,dc,label:lbl||null,adv:adv0,dis:dis0,scope:scope||null,extra,round:S.turn.round,redo:redo||null}});
   return {r,total,ok,notes,detail:`d20${r.mode?` (${r.mode})`:""} [${r.faces.join(",")}] ${sgn(bonus)} ${stat}${aura?" +1 aura":""} = ${total} vs ${lbl||"DC"} ${dc}`};
 }
 function skillCheck(actor,stat,dc,opts={}){
   const c=rollCheck(actor,{stat,dc,...opts});
-  if(!c.ok&&actor.kind==="pc") W.patch(actor,{lastFail:{stat,dc,label:opts.label||null,round:S.turn.round}}); else if(c.ok&&actor.lastFail) W.patch(actor,{lastFail:null});
+  if(c.ok&&actor.lastFail&&!opts.keepFail) W.patch(actor,{lastFail:null});
   W.log({kind:"check",actor:label(actor),team:actor.team,result:c.ok?"success":"fail",text:`${opts.label||STATS.find(s=>s[0]===stat)[1]+" check"}: ${c.ok?"success":"failure"}`,detail:c.detail,notes:c.notes.join(" · ")});
   return c;
 }
@@ -25,7 +27,7 @@ function weaponOf(u,choice){
   return null;
 }
 function shooterFor(u){ // vehicles fire through their gunner; returns {pos, eye, bonus, notes}
-  if(u.kind==="vehicle"){ const g=S.units.get(u.seats?.gunner); const notes=[];
+  if(u.kind==="vehicle"){ const g=crewIn(u,"gunner"); const notes=[];
     let bonus=g?statBonus(g,"MRK"):(u.autoCrew?2:0); if(!g&&!u.autoCrew) notes.push("no gunner");
     const st=vstate(u); if(!g&&(st==="DAMAGED"||st==="CRITICAL")){ bonus-=2; notes.push("damaged: −2"); } // a seated gunner gets this from rollCheck
     return {pos:{x:u.x,y:u.y},eye:eyeHeight(u),bonus,notes,gunner:g}; }
@@ -35,7 +37,7 @@ function flankedBy(att,tgt){ // another friendly with LOS from a bearing 90°+ a
   const b0=bearing(tgt,posOf(att));
   return [...S.units.values()].some(o=>o.id!==att.id&&o.team===att.team&&(isSoldier(o)||o.kind==="vehicle")&&alive(o)&&o.map===tgt.map&&!o.in&&dist(o,tgt)<=300&&angDiff(bearing(tgt,o),b0)>=90&&lineOfSight(o,tgt).clear);
 }
-function heliEyes(team,tgt){ return [...S.units.values()].some(o=>o.kind==="vehicle"&&o.vtype==="heli"&&o.team===team&&alive(o)&&o.map===tgt.map&&dist(o,tgt)<=300&&(o.seats?.driver||o.autoCrew)); }
+function heliEyes(team,tgt){ return [...S.units.values()].some(o=>o.kind==="vehicle"&&o.vtype==="heli"&&o.team===team&&alive(o)&&o.map===tgt.map&&dist(o,tgt)<=300&&(crewIn(o,"driver")||o.autoCrew)); }
 function vehArmorVs(tgt,att,w){
   if(tgt.kind!=="vehicle") return {armor:0,notes:[]}; const notes=[]; let a=VEH[tgt.vtype].armor;
   if(w.ignoreArmor){ notes.push("ignores Armor"); return {armor:0,notes}; }
@@ -48,10 +50,12 @@ function attack(att,tgt,opts={}){
   if(!tgt||att.id===tgt.id) return {ok:false,msg:"Pick a different target."};
   if(att.kind!=="vehicle"&&!alive(att)) return {ok:false,msg:`${label(att)} is ${att.status} and can't attack.`};
   if(att.kind==="vehicle"&&att.status==="dead") return {ok:false,msg:"That vehicle is destroyed."};
+  if(att.kind==="vehicle"&&!crewIn(att,"gunner")&&!att.autoCrew) return {ok:false,msg:`${label(att)} needs a gunner.`};
   const w=weaponOf(att,opts.weapon); if(!w) return {ok:false,msg:`${label(att)} has no weapon for that.`};
   if(!(w.ammoLeft>0)) return {ok:false,msg:`${label(att)} is out of ${w.n} ammo. Resupply from an ammo bag, crate or truck.`};
   if(w.key==="hat"&&att.needReload) return {ok:false,msg:`${label(att)} must reload the HAT launcher first (takes an action).`};
   const v=vehOf(att); if(v&&isSoldier(att)){ const V=VEH[v.vtype]; if(V.armored||V.air) return {ok:false,msg:`Passengers can't fire from a closed ${V.n}. Disembark first.`}; }
+  if(tgt.status==="dead") return {ok:false,msg:`${label(tgt)} is already ${isSoldier(tgt)?"dead":"destroyed"}.`};
   if(att.kind==="vehicle"){ const vw=VEH[att.vtype].w[w.key]; if(vw.once&&att.mainShot===S.turn.round) return {ok:false,msg:"The main gun fires once per round."};
     if(VEH[att.vtype].oneWeapon&&att.weaponRound&&att.weaponRound.r===S.turn.round&&att.weaponRound.i!==w.key) return {ok:false,msg:"Attack helicopters use one weapon system per round."}; }
   const sh=shooterFor(att); const d=dist(sh.pos,tgt); const rng=w.rng*ZONE;
@@ -62,17 +66,17 @@ function attack(att,tgt,opts={}){
   const called=w.key==="dmr"&&d>5*ZONE; const def=defense(tgt,{ignoreCover:called});
   if(tgt.cover==="hard"&&isSoldier(tgt)&&!tgt.in){ if(called) notes.push("Called Shot ignores cover"); else if(w.indirect) notes.push("arcing shot ignores hard-cover disadvantage"); else { dis=true; notes.push("hard cover: disadvantage"); } }
   if(w.key==="dmr"&&d<=3*ZONE){ dis=true; notes.push("Marksman weak at close range"); }
-  if(att.setup&&att.role==="mg"){ adv=true; notes.push("bipod deployed: advantage"); }
   if(flankedBy(att,tgt)){ adv=true; notes.push("flanking: advantage"); }
   if((tgt.calledBy||{})[att.team]===S.turn.round){ adv=true; notes.push("spotter call-out: advantage"); }
   if(att.kind==="vehicle"&&att.callRound===S.turn.round){ adv=true; notes.push("commander call: advantage"); }
   if(!att.in&&isSoldier(att)&&heliEyes(att.team,tgt)){ adv=true; notes.push("Eyes in the Sky: advantage"); }
-  if(arch(att.faction||S.teams[att.team]?.f)==="ins"&&att.kind!=="pc"&&!att.struck){ adv=true; notes.push("ambush: advantage on first strike"); W.patch(att,{struck:true}); }
-  if(tgt.kind==="vehicle"&&(tgt.evadeRound===S.turn.round||(VEH[tgt.vtype].evasive&&tgt.evasiveRound===S.turn.round))){ dis=true; notes.push("evasive driving: disadvantage"); }
+  if(arch(att.faction||S.teams[att.team]?.f)==="ins"&&!att.struck){ adv=true; notes.push("ambush: advantage on first strike"); W.patch(att,{struck:true}); }
+  if(tgt.kind==="vehicle"&&VEH[tgt.vtype].evasive&&evading(tgt)){ dis=true; notes.push("evasive driving: disadvantage"); }
   if(att.vtype==="mbt"&&isSoldier(tgt)&&(tgt.calledBy||{})[att.team]!==S.turn.round){ dis=true; notes.push("MBT spotting infantry without a call-out: disadvantage"); }
   let extra=sh.bonus; if(opts.overwatchShot&&arch(att.faction||S.teams[att.team]?.f)==="gb"){ extra+=1; notes.push("Overwatch +1"); }
   const shooter=att.kind==="vehicle"?(sh.gunner||att):att;
-  const c=rollCheck(shooter,{stat:"MRK",dc:def,adv,dis,scope:w.launcher?"launcher":"attack",extra:att.kind==="vehicle"?extra-statBonus(shooter,"MRK"):extra,label:"Defense"});
+  const c=rollCheck(shooter,{stat:"MRK",dc:def,adv,dis,scope:w.launcher?"launcher":"attack",extra:att.kind==="vehicle"?extra-statBonus(shooter,"MRK"):extra,label:"Defense",
+    redo:{k:"attack",a:att.id,t:tgt.id,w:w.key,n:`Attack on ${label(tgt)}`}});
   notes.push(...c.notes);
   const nat=c.r.value; let result, text, dmgText="";
   if(nat===1){
@@ -93,13 +97,16 @@ function spend(att,w){
   if(att.kind==="vehicle"){ const vam={...(att.vammo||{})}; vam[w.key]=Math.max(0,(vam[w.key]??0)-1); const p={vammo:vam,weaponRound:{r:S.turn.round,i:w.key}}; if(VEH[att.vtype].w[w.key]?.once) p.mainShot=S.turn.round; W.patch(att,p); return; }
   const am={...(att.ammo||{})}; am[w.key]=Math.max(0,(am[w.key]??0)-1); const p={ammo:am}; if(w.key==="hat") p.needReload=true; W.patch(att,p);
 }
-function afterFire(att,tgt,w){ const p={firedRound:S.turn.round}; if(w.loud||VEH[att.vtype]?.loud) p.loudRound=S.turn.round; if(att.setup===undefined) {} W.patch(att,p); }
+function afterFire(att,tgt,w){ const p={firedRound:S.turn.round}; if(w.loud||VEH[att.vtype]?.loud) p.loudRound=S.turn.round; W.patch(att,p);
+  if(tgt?.kind==="vehicle"&&tgt.team!==att.team) W.patch(tgt,{firedOnRound:S.turn.round}); } // under fire: repairs need the DC 17 check
+// Open-topped vehicles (truck, LUV, technical, TD) leave their riders exposed to blasts and suppression.
+const exposed = o => o.map===S.game.map&&(!o.in||!!VEH[vehOf(o)?.vtype]?.open);
 function backblast(att,tgt){ const a=posOf(att); const b=bearing(tgt,a); const behind={x:a.x+Math.sin(b*Math.PI/180)*ZONE,y:a.y-Math.cos(b*Math.PI/180)*ZONE};
   const hit=[...S.units.values()].filter(o=>isSoldier(o)&&o.id!==att.id&&o.status!=="dead"&&onMap(o)&&dist(o,behind)<=ZONE);
   return hit.length?"backblast: "+hit.map(o=>`${label(o)} ${applyDamage(att,o,"2d6",{w:{cls:"explosive"}})}`).join(", "):""; }
 /** Area damage around a point (frag, HE, rockets, strikes). */
-function blast(src,center,dice,radius,{w,crit,halveHard=true}={}){
-  const victims=[...S.units.values()].filter(o=>(isSoldier(o)||o.kind==="vehicle"||o.kind==="cache")&&o.status!=="dead"&&o.map===S.game.map&&!o.in&&dist(o,center)<=radius);
+function blast(src,center,dice,radius,{w,crit,halveHard=true,skip=null}={}){
+  const victims=[...S.units.values()].filter(o=>(isSoldier(o)||o.kind==="vehicle"||o.kind==="cache")&&o.status!=="dead"&&(o.in?isSoldier(o)&&o.in!==skip&&exposed(o):o.map===S.game.map)&&dist(posOf(o),center)<=radius);
   if(!victims.length) return "no one in the blast";
   return victims.map(o=>`${label(o)}: ${applyDamage(src,o,dice,{w,crit,halve:halveHard&&o.cover==="hard"&&isSoldier(o)})}`).join(" · ");
 }
@@ -115,7 +122,7 @@ function applyDamage(src,tgt,dice,{w={},crit=false,halve=false}={}){
     if(tgt.status!=="dead"&&hp<=-Math.ceil(tgt.maxHp/2)){ Object.assign(patch,{status:"dead",deadRound:S.turn.round,bleeding:false}); tail=", KILLED outright"; W.ledger(tgt.team,"tickets",-1,"death"); }
     else if(hp<=0&&tgt.status==="active"){ const b=tgt.bleedLeft??3; Object.assign(patch,{status:"downed",bleed:b,bleedLeft:b,stabilized:false,bleeding:false,cover:"none",setup:false,overwatch:false}); tail=`, DOWNED (${b}-round bleed-out)`; }
     else if(hp>0&&tgt.status==="active"&&hp<tgt.maxHp*.75&&dmg>tgt.maxHp*.1){ patch.bleeding=true; tail=", bleeding"; }
-    W.patch(tgt,patch);
+    W.patch(tgt,patch); if(tgt.status!=="active") benchCrew(tgt);
   } else if(tgt.kind==="vehicle"){
     const before=vstate(tgt); W.patch(tgt,patch); const after=vstate(tgt);
     if(hp<=0&&tgt.status!=="dead") tail=", "+destroyVehicle(tgt); else if(after!==before) tail=`, now ${after}`;
@@ -125,21 +132,24 @@ function applyDamage(src,tgt,dice,{w={},crit=false,halve=false}={}){
 function destroyVehicle(v){
   const V=VEH[v.vtype]; W.patch(v,{status:"dead",hp:0}); const parts=["DESTROYED"];
   const cost=S.game.ticketScale==="sheet"?V.tickets:(v.tvalue||V.tickets); W.ledger(v.team,"tickets",-cost,`${v.name||V.n} destroyed`); parts.push(`−${cost} tickets`);
+  if(V.explode) parts.push("explodes: "+blast(null,v,V.explode,20,{w:{cls:"explosive"},skip:v.id})); // those still aboard aren't caught here: they take it once, as they're thrown clear
   for(const u of [...S.units.values()].filter(o=>o.in===v.id)){
     W.patch(u,{in:null,seat:null,x:v.x+die(16)-8,y:v.y+die(16)-8,map:v.map});
     if(V.crash==="kill"){ W.patch(u,{hp:0,status:"dead",deadRound:S.turn.round}); W.ledger(u.team,"tickets",-1,"death"); parts.push(`${label(u)} killed in the crash`); }
-    else parts.push(`${label(u)}: ${applyDamage(null,u,V.crash||"2d6",{w:{cls:"explosive"}})}`);
+    else if(V.crash||V.explode) parts.push(`${label(u)}: ${applyDamage(null,u,V.crash||V.explode,{w:{cls:"explosive"}})}`); // the sheet hurts riders only of a crash or an explosion
+    else parts.push(`${label(u)} gets out`);
   }
   W.patch(v,{seats:{},pax:[]});
-  if(V.explode) parts.push("explodes: "+blast(null,v,V.explode,20,{w:{cls:"explosive"}}));
-  const T=S.teams[v.team]; if(T&&v.pool){ const resp=v.respawnMin||5; const at=S.turn.round+Math.max(1,Math.ceil(resp/(S.game.minutesPerRound||2)));
-    W.set("teams",{[v.team]:{...T,wrecks:[...(T.wrecks||[]),{name:v.pool,at}]}}); parts.push(`respawns round ${at}`); }
+  const at=addWreck(v); if(at) parts.push(`respawns round ${at}`);
   return parts.join(", ");
 }
+// A destroyed pool vehicle holds its slot as a wreck until its respawn timer is up (returnWrecks frees it).
+function addWreck(v){ const T=S.teams[v.team]; if(!T||!v.pool) return null; const at=S.turn.round+Math.max(1,Math.ceil((v.respawnMin||5)/(S.game.minutesPerRound||2)));
+  W.set("teams",{[v.team]:{...T,wrecks:[...(T.wrecks||[]).filter(w=>w.id!==v.id),{name:v.pool,at,id:v.id}]}}); return at; }
 /* ---------- suppression (Squad Wiki archetypes) ---------- */
 function applySupp(att,tgt,clsKey,hit,mult=1,radius){
   const c=SUPP[clsKey]||SUPP.rifle; const r=radius??c.r; const hits=[];
-  const victims=[...S.units.values()].filter(o=>isSoldier(o)&&o.status==="active"&&onMap(o)&&o.id!==att.id&&(c.all||o.team!==att.team)&&(o.id===tgt.id?(!hit||r>0):(r>0&&dist(o,tgt)<=r)));
+  const victims=[...S.units.values()].filter(o=>isSoldier(o)&&o.status==="active"&&exposed(o)&&o.id!==att.id&&(c.all||o.team!==att.team)&&(o.id===tgt.id?(!hit||r>0):(r>0&&dist(posOf(o),tgt)<=r)));
   for(const o of victims){ const cur=o.supp||0; const add=Math.min(c.pts*mult,Math.max(0,c.cap-cur)); if(add>0){ W.patch(o,{supp:cur+add}); hits.push(`${label(o)} +${add}`); } }
   return hits.length?`${c.n} suppression: ${hits.join(", ")}`:"";
 }
@@ -147,8 +157,8 @@ function applySupp(att,tgt,clsKey,hit,mult=1,radius){
 function suppressiveFire(att,pt){
   const w=weaponOf(att,"autorifle"); if(!w||!(w.ammoLeft>0)) return {ok:false,msg:"No automatic rifle ammo left."};
   if(dist(posOf(att),pt)>w.rng*ZONE) return {ok:false,msg:`That zone is beyond the automatic rifle's ${w.rng*ZONE} m.`};
-  const vic=[...S.units.values()].filter(o=>isSoldier(o)&&o.status==="active"&&onMap(o)&&o.team!==att.team&&dist(o,pt)<=15);
-  const parts=vic.map(o=>{ const save=rollCheck(o,{stat:"GRT",dc:12,scope:"suppression"}); const add=save.ok?1:2; W.patch(o,{supp:(o.supp||0)+add}); return `${label(o)} +${add} (save ${save.total})`; });
+  const vic=[...S.units.values()].filter(o=>isSoldier(o)&&o.status==="active"&&exposed(o)&&o.team!==att.team&&dist(posOf(o),pt)<=15);
+  const parts=vic.map(o=>{ const save=rollCheck(o,{stat:"GRT",dc:12,scope:"suppression",redo:{k:"supp",n:"Suppression save"}}); const add=save.ok?1:2; W.patch(o,{supp:(o.supp||0)+add}); return `${label(o)} +${add} (save ${save.total})`; });
   spend(att,w); afterFire(att,pt,w);
   W.log({kind:"attack",actor:label(att),team:att.team,result:"hit",text:`${label(att)} lays down suppressive fire at ${gridRef(pt.x,pt.y)}`,detail:parts.join(" · ")||"no enemies in that zone",notes:"No to-hit roll"});
   return {ok:true};
@@ -157,7 +167,7 @@ function throwGrenade(att,pt,key){
   const w=WEAPONS[key]; if(!(att.ammo?.[key]>0)) return {ok:false,msg:`No ${w.n} left.`};
   const p=posOf(att); const d=dist(p,pt); if(d>w.rng*ZONE) return {ok:false,msg:`Too far: ${Math.round(d)} m (max ${w.rng*ZONE} m).`};
   let land={x:pt.x,y:pt.y}; let detail="";
-  if(w.thrown&&w.dmg){ const c=rollCheck(att,{stat:"MRK",dc:10}); detail=c.detail;
+  if(w.thrown&&w.dmg){ const c=rollCheck(att,{stat:"MRK",dc:10,redo:false}); detail=c.detail; // the grenade has landed: nothing to reroll
     if(!c.ok){ const a=RNG()*Math.PI*2; land={x:pt.x+Math.cos(a)*ZONE,y:pt.y+Math.sin(a)*ZONE}; detail+=" → scatters 1 zone"; } }
   const am={...att.ammo}; am[key]--; W.patch(att,{ammo:am});
   if(w.smoke){ addSmoke(land,w.smoke,3,att.team); W.log({kind:"system",actor:label(att),team:att.team,result:"narration",text:`${label(att)} pops smoke at ${gridRef(land.x,land.y)}`,detail:"Blocks line of sight for 3 rounds",notes:""}); return {ok:true}; }
@@ -176,13 +186,26 @@ function bandage(actor,tgt){
   if(tgt.status!=="downed"&&!tgt.bleeding&&tgt.hp>=tgt.maxHp) return {ok:false,msg:`${label(tgt)} doesn't need a bandage.`};
   const am={...actor.ammo}; am.bandage--; W.patch(actor,{ammo:am});
   let ok=true, detail="Medic: automatic";
-  if(actor.role!=="medic"){ const supp=isSuppressed(actor); const c=rollCheck(actor,{stat:"CRF",dc:supp?20:15,scope:"medical"}); ok=c.ok; detail=c.detail+(supp?" (DC 20 while suppressed)":""); }
+  if(actor.role!=="medic"){ const supp=isSuppressed(actor); const c=rollCheck(actor,{stat:"CRF",dc:supp?20:15,scope:"medical",redo:{k:"bandage",t:tgt.id,n:`Bandage ${label(tgt)}`}}); ok=c.ok; detail=c.detail+(supp?" (DC 20 while suppressed)":""); }
   if(!ok){ W.log({kind:"check",actor:label(actor),team:actor.team,result:"fail",text:`${label(actor)} fumbles the bandage on ${label(tgt)}`,detail,notes:""}); return {ok:true}; }
+  bandaged(actor,tgt,detail,`${am.bandage} bandages left`); return {ok:true};
+}
+function bandaged(actor,tgt,detail,notes){
   const h=rollExpr("1d4"); const p={bleeding:false};
   if(tgt.status==="downed"){ p.stabilized=true; } else p.hp=Math.min(tgt.maxHp,tgt.hp+h.total);
   W.patch(tgt,p);
-  W.log({kind:"check",actor:label(actor),team:actor.team,result:"success",text:tgt.status==="downed"?`${label(actor)} stabilizes ${label(tgt)}: bleed-out clock stopped`:`${label(actor)} bandages ${label(tgt)}`,detail:tgt.status==="downed"?detail:`${detail} · heals ${h.text}`,notes:`${am.bandage} bandages left`});
-  return {ok:true};
+  W.log({kind:"check",actor:label(actor),team:actor.team,result:"success",text:tgt.status==="downed"?`${label(actor)} stabilizes ${label(tgt)}: bleed-out clock stopped`:`${label(actor)} bandages ${label(tgt)}`,detail:tgt.status==="downed"?detail:`${detail} · heals ${h.text}`,notes});
+}
+/** What a successful Versatile reroll does: the effect the failed check would have had. Returns a note for the log. */
+function versatileRedo(u,R,crit){
+  const t=R.t&&S.units.get(R.t);
+  if(R.k==="bandage") return t&&isSoldier(t)&&t.status!=="dead"&&(t.status==="downed"||t.bleeding||t.hp<t.maxHp)?(bandaged(u,t,"Versatile reroll",""),"bandage applied"):"nothing left to bandage";
+  if(R.k==="supp"){ if(u.supp>0) W.patch(u,{supp:u.supp-1}); return "saves: −1 Suppression"; }
+  if(R.k==="fortify"){ if(t&&t.status==="active"&&!t.in){ W.patch(t,{cover:"hard"}); return `${label(t)} in hard cover`; } return "the position is gone"; }
+  if(R.k==="repair"){ const v=t; if(!v||v.status==="dead") return "the vehicle is gone"; const was=v.hp, hp=Math.min(v.maxHp,was+(R.amt||1)); W.patch(v,{hp}); return `${label(v)} +${hp-was} HP`; }
+  if(R.k==="attack"){ const a=S.units.get(R.a), w=a&&weaponOf(a,R.w); if(!t||t.status==="dead"||!w) return "the target is gone";
+    return `hits ${label(t)} → ${w.area?blast(a,t,w.dmg,w.area,{w,crit}):applyDamage(a,t,w.dmg,{w,crit})}`; }
+  return "";
 }
 function revive(actor,tgt){
   if(actor.role!=="medic") return {ok:false,msg:"Revive is a Medic ability."};
@@ -204,4 +227,9 @@ function medkit(actor,tgt){
   W.log({kind:"check",actor:label(actor),team:actor.team,result:"success",text:`${label(actor)} treats ${label(tgt)} with the medkit: ${hp}/${tgt.maxHp} HP`,detail:`heals ${h.text}`,notes:`${am.medkit} medkit uses left`});
   return {ok:true};
 }
+// Downed or dead crew leave their crew seat (they stay aboard as a casualty), so the vehicle needs a new driver or gunner.
+function benchCrew(u){ const v=vehOf(u); if(!v||!u.seat||u.seat==="pax") return; const seats={...(v.seats||{})}; for(const k in seats) if(seats[k]===u.id) seats[k]=null;
+  W.patch(v,{seats,pax:[...(v.pax||[]).filter(x=>x!==u.id),u.id]}); W.patch(u,{seat:"pax"}); gunLost(v); }
+const crewIn = (v,k) => { const s=S.units.get(v?.seats?.[k]); return s&&alive(s)?s:null; };
+const evading = v => { const t=v.evasiveUntil; return !!t&&S.turn.round*10+S.turn.phase<=t; };
 function killSoldier(u,why){ if(u.status==="dead") return; W.patch(u,{status:"dead",deadRound:S.turn.round,bleed:0,bleedLeft:0,bleeding:false,in:null,seat:null}); W.ledger(u.team,"tickets",-1,why||"death"); }

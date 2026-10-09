@@ -5,7 +5,8 @@ function setupObjective(L,{lane}={}){
   const base={type:L.mode,layer:L.id,layerName:L.n,map:S.game.map,done:null};
   if(L.mode==="RAAS"||L.mode==="Invasion"){
     const ln=(lane&&L.lanes.find(l=>l.n===lane))||pick(L.lanes);
-    const chain=ln.o.filter(k=>L.clusters[k]).map(k=>{ const p=pick(L.clusters[k]); return {n:p.n,x:p.x,y:p.y,r:clamp(p.r,25,180)}; });
+    const end=ln.o.findIndex((k,i)=>i>0&&!L.clusters[k]&&/main/i.test(k)); // a lane stops at the enemy main
+    const chain=(end>0?ln.o.slice(0,end):ln.o).filter(k=>L.clusters[k]).map(k=>{ const p=pick(L.clusters[k]); return {n:p.n,x:p.x,y:p.y,r:clamp(p.r,25,180)}; });
     const inv=L.mode==="Invasion";
     const own=chain.map((_,i)=>inv?2:(i===0?1:i===chain.length-1?2:0)); const v=own.map(o=>o===1?100:o===2?-100:0);
     return {...base,lane:ln.n,chain,own,v,attacker:inv?1:0};
@@ -30,9 +31,33 @@ function cacheDestroyed(c){
   const left=[...S.units.values()].filter(u=>u.kind==="cache"&&u.phase===O.phase&&u.status!=="dead");
   if(left.length) return;
   if(O.phase+1>=O.phases.length){ W.set("obj",{done:O.attacker}); W.log({kind:"system",actor:"Objective",result:"crit",text:`Every cache is destroyed. ${teamTag(O.attacker)} wins.`,detail:"",notes:""}); return; }
-  W.set("obj",{phase:O.phase+1}); startDestructionPhase(O.phase);
+  W.set("obj",{phase:O.phase+1}); startDestructionPhase(O.phase); if(O.front) destructionFront(O.phase);
   W.log({kind:"system",actor:"Objective",result:"crit",text:`Phase ${O.phase} cleared. Phase ${O.phase+1} caches are now in play.`,detail:"",notes:""});
 }
+/* ---------- front-start bases: gm.front places one FOB + HAB per team; Invasion flags and Destruction phases move them up ---------- */
+const FRONT_SUPPLY = 10;   // add: supply in a front-start FOB
+const FRONT_FOB = 200;     // add: front-start FOBs sit at most this far behind the front flag's edge (m)
+const INV_FOB = 300;       // add: Invasion defenders' FOB this far past the next flag's edge (m)
+const DES_FRONT = 180, DES_DEF = 300;   // add: Destruction FOBs: attackers this far from the caches toward their main, defenders this far behind them (m)
+const alongLine = (a,b,d) => { const L=dist(a,b)||1; return {x:a.x+(b.x-a.x)*d/L,y:a.y+(b.y-a.y)*d/L}; };
+function placeFront(t,p,name){
+  const m=curMapMeta(S.game.map), q={x:Math.round(clamp(p.x,0,m.w)),y:Math.round(clamp(p.y,0,m.h))}; let supply=FRONT_SUPPLY;
+  for(const o of [...S.units.values()].filter(x=>x.kind==="marker"&&(x.mtype==="fob"||x.mtype==="hab")&&x.team===t&&x.front)){ if(o.mtype==="fob"&&o.supply!=null) supply=o.supply; W.del(o); }
+  W.add({id:rid(),kind:"marker",mtype:"fob",team:t,map:S.game.map,...q,supply,name:`FOB ${name}`,front:true});
+  W.add({id:rid(),kind:"marker",mtype:"hab",team:t,map:S.game.map,x:q.x+12,y:q.y+12,name:`HAB ${name}`,front:true});
+}
+/** Invasion bases once flag i is taken (-1 at the start): attackers on the taken flag (or short of the first), defenders behind the next. */
+function invasionFront(i){ const O=S.obj, c=O.chain, nx=c[i+1]; if(!nx) return;
+  const am=mainOf(1)||{x:nx.x,y:nx.y+400}, back=c[i+2]||mainOf(2)||nx;
+  placeFront(1,i<0?alongLine(nx,am,nx.r+240):alongLine(c[i],nx,Math.min(c[i].r,dist(c[i],nx)/3)),i<0?"forward":c[i].n);
+  placeFront(2,back===nx?nx:alongLine(nx,back,Math.min(dist(nx,back)*.4,nx.r+INV_FOB)),nx.n); }
+function phaseCentre(i){ const cs=[...S.units.values()].filter(u=>u.kind==="cache"&&u.phase===i&&u.status!=="dead"); if(!cs.length) return null;
+  return {x:cs.reduce((a,u)=>a+u.x,0)/cs.length,y:cs.reduce((a,u)=>a+u.y,0)/cs.length}; }
+/** Destruction bases for phase i: attackers DES_FRONT m out toward their main, defenders beside the caches. */
+function destructionFront(i){ const O=S.obj, c=phaseCentre(i); if(!c) return; const am=mainOf(O.attacker)||{x:c.x+400,y:c.y+400};
+  placeFront(O.attacker,alongLine(c,am,DES_FRONT),"forward"); placeFront(O.defender,alongLine(c,am,-DES_DEF),`phase ${i+1}`); }
+const HEX_TICKETS = 1;     // add: tickets a team loses with each TC hex
+const TC_BLEED = 8;        // add: TC bleed is 1 ticket per this many hexes of difference (rounded up)
 const objOn = () => S.obj&&S.obj.type!=="free"&&S.obj.map===S.game.map;
 /** Which chain flags each team may capture right now: {index: [teams]}. */
 function activeFlags(){
@@ -46,11 +71,13 @@ function activeFlags(){
 function hexCapturable(i,team){ const O=S.obj; const h=O.hexes[i]; if(h.own===team) return false; return O.hexes.some(o=>o!==h&&o.own===team&&dist(o,h)<=O.adj); }
 const inZone = (z,team) => [...S.units.values()].filter(u=>isSoldier(u)&&u.team===team&&alive(u)&&onMap(u)&&dist(u,z)<=z.r).length;
 /** Advances one flag's capture meter. Returns the team that lost it, if any. */
-function stepFlag(z,lines,{locked}={}){
+// `may`: the teams allowed to capture it now; the other team's presence only drains a neutral flag back to 0.
+function stepFlag(z,lines,{locked,may}={}){
   const c1=inZone(z,1), c2=inZone(z,2); if(!c1&&!c2) return 0;
   const net=clamp(c1-c2,-3,3)*CAP_STEP; if(!net){ lines.push(`${z.n}: contested (${c1} v ${c2})`); return 0; }
   let o=z.own, v=z.v, lost=0;
-  if(o===0){ v+=net; if(v>=100){o=1;v=100;lines.push(`${teamTag(1)} captured ${z.n}`);} else if(v<=-100){o=2;v=-100;lines.push(`${teamTag(2)} captured ${z.n}`);} else lines.push(`${z.n}: ${v>0?teamTag(1):teamTag(2)} capping ${Math.abs(v)}%`); }
+  if(o===0){ v+=net; if(may&&v&&!may.includes(v>0?1:2)){ v=0; lines.push(`${z.n}: ${teamTag(net>0?1:2)} holds off the capture`); }
+    else if(v>=100){o=1;v=100;lines.push(`${teamTag(1)} captured ${z.n}`);} else if(v<=-100){o=2;v=-100;lines.push(`${teamTag(2)} captured ${z.n}`);} else lines.push(`${z.n}: ${v>0?teamTag(1):teamTag(2)} capping ${Math.abs(v)}%`); }
   else if(o===1){ if(locked) return 0; v=Math.min(100,v+net); if(v<=0){ o=0; v=0; lost=1; lines.push(`${teamTag(2)} neutralized ${z.n}`);} else lines.push(`${z.n}: ${teamTag(1)} holds ${v}%`); }
   else { v=Math.max(-100,v+net); if(v>=0){ o=0; v=0; lost=2; lines.push(`${teamTag(1)} neutralized ${z.n}`);} else lines.push(`${z.n}: ${teamTag(2)} holds ${-v}%`); }
   z.own=o; z.v=v; return lost;
@@ -58,13 +85,16 @@ function stepFlag(z,lines,{locked}={}){
 /** Runs at Cleanup: flag capture, TC territory and ticket bleed. */
 function objectiveStep(lines){
   if(!objOn()) return; const O=clone(S.obj);
-  if(O.chain){ const act=activeFlags();
-    for(const k of Object.keys(act)){ const i=+k; const z={...O.chain[i],own:O.own[i],v:O.v[i]}; const lost=stepFlag(z,lines,{locked:O.type==="Invasion"});
-      O.own[i]=z.own; O.v[i]=z.v; if(lost) W.ledger(lost,"tickets",-S.game.flagTickets,`lost ${z.n}`); }
+  if(O.chain){ const act=activeFlags(), had=O.own.slice();
+    for(const k of Object.keys(act)){ const i=+k; const z={...O.chain[i],own:O.own[i],v:O.v[i]}; const lost=stepFlag(z,lines,{locked:O.type==="Invasion",may:act[k]});
+      O.own[i]=z.own; O.v[i]=z.v; if(!lost) continue;
+      // Invasion (Squad Wiki): defenders lose nothing for a lost flag; the attackers gain tickets for taking it
+      if(O.type==="Invasion") W.ledger(other(lost),"tickets",S.game.flagTickets,`took ${z.n}`); else W.ledger(lost,"tickets",-S.game.flagTickets,`lost ${z.n}`); }
+    if(O.type==="Invasion"&&O.front){ const i=O.own.findIndex((o,k)=>o===1&&had[k]!==1); if(i>=0){ W.set("obj",O); invasionFront(i); lines.push(`The front moves up to ${O.chain[i+1]?.n||"the last flag"}`); } }
   }
-  if(O.hexes){ O.hexes.forEach((h,i)=>{ if(!(hexCapturable(i,1)||hexCapturable(i,2))) return; const z={...h}; const lost=stepFlag(z,lines); h.own=z.own; h.v=z.v; if(lost) W.ledger(lost,"tickets",-1,`lost ${h.n}`); });
+  if(O.hexes){ O.hexes.forEach((h,i)=>{ const may=[1,2].filter(n=>hexCapturable(i,n)); if(!may.length) return; const z={...h}; const lost=stepFlag(z,lines,{may}); h.own=z.own; h.v=z.v; if(lost) W.ledger(lost,"tickets",-HEX_TICKETS,`lost ${h.n}`); });
     const c1=O.hexes.filter(h=>h.own===1).length, c2=O.hexes.filter(h=>h.own===2).length;
-    if(c1!==c2){ const loser=c1<c2?1:2; const bleed=Math.ceil(Math.abs(c1-c2)/8); W.ledger(loser,"tickets",-bleed,"territory bleed"); lines.push(`Territory ${c1}–${c2}: ${teamTag(loser)} bleeds ${bleed} ticket${bleed>1?"s":""}`); } }
+    if(c1!==c2){ const loser=c1<c2?1:2; const bleed=Math.ceil(Math.abs(c1-c2)/TC_BLEED); W.ledger(loser,"tickets",-bleed,"territory bleed"); lines.push(`Territory ${c1}–${c2}: ${teamTag(loser)} bleeds ${bleed} ticket${bleed>1?"s":""}`); } }
   W.set("obj",O);
 }
 function winner(){
