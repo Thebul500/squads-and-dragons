@@ -37,15 +37,15 @@ test("people aboard a destroyed truck take its explosion once; bystanders take t
   assert.match(out, /explodes: Bystander: 2d6/);
 });
 
-test("evasive driving protects a Team 2 vehicle through Team 1's next Action phase", () => {
+test("evasive driving protects a vehicle through the other team's next Action phase, whichever team has initiative", () => {
   const t = table();
-  const lt = t.veh(2, "light", 1000, 1000, { autoCrew: true }); t.phase(3, 4); yes(t.order("move", lt, { x: 1200, y: 1000 }));
+  const lt = t.veh(2, "light", 1000, 1000, { autoCrew: true }); t.phase(3, 5); yes(t.order("move", lt, { x: 1200, y: 1000 }));
   const foe = t.npc(1, "rifle", lt.x + 100, 1000);
-  t.phase(2, 5); t.restock(foe); t.attack(foe, lt); assert.match(t.S.log[0].notes, /evasive driving: disadvantage/, "Team 1's attack the next round");
-  t.phase(4, 5); const foe2 = t.veh(1, "apc", lt.x + 100, 1000, { autoCrew: true }); t.attack(foe2, lt); assert.doesNotMatch(t.S.log[0].notes, /evasive/, "gone after that phase");
-  const l1 = t.veh(1, "light", 3000, 1000, { autoCrew: true }); t.phase(1, 6); yes(t.order("move", l1, { x: 3200, y: 1000 }));
-  const e2 = t.npc(2, "rifle", l1.x + 100, 1000); t.phase(4, 6); t.attack(e2, l1); assert.match(t.S.log[0].notes, /evasive/);
-  t.phase(4, 7); t.restock(e2); t.attack(e2, l1); assert.doesNotMatch(t.S.log[0].notes, /evasive/);
+  t.phase(4, 6); t.restock(foe); t.attack(foe, lt); assert.match(t.S.log[0].notes, /evasive driving: disadvantage/, "Team 1's attack the next round (Team 2 has initiative)");
+  t.phase(2, 7); const foe2 = t.veh(1, "apc", lt.x + 100, 1000, { autoCrew: true }); t.attack(foe2, lt); assert.doesNotMatch(t.S.log[0].notes, /evasive/, "gone after that phase");
+  const l1 = t.veh(1, "light", 3000, 1000, { autoCrew: true }); t.phase(1, 7); yes(t.order("move", l1, { x: 3200, y: 1000 }));
+  const e2 = t.npc(2, "rifle", l1.x + 100, 1000); t.phase(4, 7); t.attack(e2, l1); assert.match(t.S.log[0].notes, /evasive/);
+  t.phase(2, 8); t.restock(e2); t.attack(e2, l1); assert.doesNotMatch(t.S.log[0].notes, /evasive/);
 });
 
 test("sides lock once the battle starts, and while you have a soldier on the other side", () => {

@@ -50,7 +50,7 @@ test("crew can't act twice in one Action phase, through the vehicle and on their
   const tech = t.veh(1, "tech", 1000, 1000), g = t.pc(1, "rifle", 1000, 1000, { owner: "p1" }); board(t, tech, g, "gunner");
   const foe = t.npc(2, "rifle", 1100, 1000, { tier: "elite" });
   yes(t.order("attack", tech, { target: foe.id }, P("p1", 1))); no(t.order("attack", g, { target: foe.id }, P("p1", 1)), /already acted/);
-  t.phase(4); t.phase(2, 2); yes(t.order("callout", g, { target: foe.id }, P("p1", 1))); no(t.order("attack", tech, { target: foe.id }, P("p1", 1)), /already acted/);
+  t.phase(4); t.phase(2, 3); yes(t.order("callout", g, { target: foe.id }, P("p1", 1))); no(t.order("attack", tech, { target: foe.id }, P("p1", 1)), /already acted/);
 });
 
 test("game over doesn't lift the soldier lock on joining the other side", () => {
@@ -88,7 +88,7 @@ test("free play under fog: the AI goes looking for the enemy instead of standing
   const t = table({ map: "gorodok", seed: 3 }); const { S } = t; yes(t.order("gm.game", null, { patch: { mode: "ai", fog: true } })); yes(t.order("gm.layer", null, {}));
   const b1 = t.baseOf(1), b2 = t.baseOf(2); yes(t.order("gm.spawn", null, { what: "squad", team: 1, x: b1.x, y: b1.y })); yes(t.order("gm.spawn", null, { what: "squad", team: 2, x: b2.x, y: b2.y }));
   const ax = () => { const s = [...S.units.values()].filter(u => t.isSoldier(u) && u.team === 2); return s.reduce((a, u) => a + u.x, 0) / s.length; }; const x0 = ax();
-  for (let i = 0; i < 18; i++) { if (t.phaseTeam() === 2) t.AI.step(); else yes(t.order("phase", null, { from: t.roundPhase() })); }
+  for (let i = 0; i < 24; i++) { if (t.phaseTeam() === 2) t.AI.step(); else yes(t.order("phase", null, { from: t.roundPhase() })); }
   assert.ok(x0 - ax() > 150, `team 2 advanced ${Math.round(x0 - ax())} m`);
 });
 
@@ -116,7 +116,7 @@ test("pool vehicles deploy at the front FOB in a front-start game, and respawn i
 test("an AI side that is wiped out spends its last tickets on respawns, so the battle can end", () => {
   const t = table(); const { S } = t; yes(t.order("gm.game", null, { patch: { mode: "ai", npcRespawn: false } }));
   const d = [1, 2].map(i => t.npc(2, "rifle", 3000, 3000 + i, { patch: { status: "dead", hp: 0, deadRound: 1 } })); S.turn.round = 4;
-  t.W.ledger(2, "tickets", 2 - t.res(2, "tickets"), "test"); t.phase(3, 4); t.AI.step();
+  t.W.ledger(2, "tickets", 2 - t.res(2, "tickets"), "test"); t.phase(3, 5); t.AI.step();
   assert.equal(d.filter(u => u.status === "active").length, 1, "one comes back"); assert.equal(t.res(2, "tickets"), 1);
 });
 

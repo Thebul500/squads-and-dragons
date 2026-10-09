@@ -16,11 +16,12 @@ test("repair under fire: Team 2's fire last round counts for Team 1, enemy vehic
   t.W.patch(ifv, { firedRound: 4 }); yes(t.order("repair", crew, { vehicle: v.id })); assert.match(repairLine(t).detail, /DC 17 \(under fire\)/, "enemy IFV fired in phase 4 of the last round");
   t.W.patch(ifv, { firedRound: 1 }); t.W.patch(crew, { acted: null }); yes(t.order("repair", crew, { vehicle: v.id })); assert.equal(repairLine(t).detail, "", "old fire doesn't count");
   const mbt = t.veh(2, "mbt", 1000, 1500, { autoCrew: true }); t.phase(4, 5); assert.ok(t.attack(mbt, v, { weapon: 0 }).ok); assert.equal(v.firedOnRound, 5);
-  t.phase(2, 6); t.W.patch(v, { hp: Math.max(1, v.maxHp - 6) }); t.W.patch(crew, { acted: null }); yes(t.order("repair", crew, { vehicle: v.id }));
+  t.phase(4, 6); t.W.patch(v, { hp: Math.max(1, v.maxHp - 6) }); t.W.patch(crew, { acted: null }); yes(t.order("repair", crew, { vehicle: v.id }));
   assert.match(repairLine(t).detail, /under fire/, "shelled from 500 m last round");
   const t2 = table({ seed: 4 }); t2.phase(4, 5); const v2 = t2.veh(2, "apc", 1000, 1000, { autoCrew: true }); t2.W.patch(v2, { hp: v2.maxHp - 6 });
   const c2 = t2.npc(2, "crew", 1005, 1000), foe = t2.npc(1, "rifle", 1100, 1000); t2.W.patch(foe, { firedRound: 4 });
-  yes(t2.order("repair", c2, { vehicle: v2.id })); assert.equal(repairLine(t2).detail, "", "Team 1's fire last round is over by Team 2's Action");
+  yes(t2.order("repair", c2, { vehicle: v2.id })); assert.match(repairLine(t2).detail, /under fire/, "Team 1 fired last in round 4, so it counts through Team 2's next Action");
+  t2.W.patch(foe, { firedRound: 3 }); t2.W.patch(c2, { acted: null }); yes(t2.order("repair", c2, { vehicle: v2.id })); assert.equal(repairLine(t2).detail, "", "older fire doesn't");
 });
 
 test("riders of open-topped vehicles take blasts and suppression and can be picked as targets; closed vehicles protect", () => {
@@ -118,8 +119,8 @@ test("GM restore and GM kills keep the vehicle pool count right", () => {
   const a = t.veh(1, "truck", 1000, 1000, { pool: "M939" }), b = t.veh(1, "truck", 1100, 1000, { pool: "M939" });
   t.destroyVehicle(a); assert.equal(S.teams[1].wrecks.length, 1);
   yes(t.order("gm.restore", a)); assert.deepEqual(S.teams[1].wrecks, []); assert.deepEqual(S.teams[1].used, { M939: 2 });
-  S.turn.round = 99; const lines = []; t.returnWrecks(lines); assert.deepEqual(S.teams[1].used, { M939: 2 }, "no wreck left to free a slot");
+  S.turn.round = 99; t.returnWrecks(); assert.deepEqual(S.teams[1].used, { M939: 2 }, "no wreck left to free a slot");
   S.turn.round = 2; yes(t.order("gm.patch", b, { patch: { hp: 0 } })); assert.equal(b.status, "dead"); assert.equal(S.teams[1].wrecks.length, 1);
   yes(t.order("gm.clearDead")); assert.ok(!S.units.has(b.id)); assert.deepEqual(S.teams[1].used, { M939: 2 });
-  S.turn.round = 99; t.returnWrecks(lines); assert.deepEqual(S.teams[1].used, { M939: 1 }, "the slot comes back after the timer");
+  S.turn.round = 99; t.returnWrecks(); assert.deepEqual(S.teams[1].used, { M939: 1 }, "the slot comes back after the timer");
 });

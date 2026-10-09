@@ -15,7 +15,7 @@ test("stepFlag: 25 per net soldier (max 3), contested holds, neutralize before c
   const a = squadAt(t, 1, z, 2);
   stepFlag(z, lines); assert.equal(z.v, 50); assert.equal(z.own, 0);
   stepFlag(z, lines); assert.equal(z.v, 100); assert.equal(z.own, 1); assert.match(lines.at(-1), /captured F/);
-  const b = squadAt(t, 2, z, 2); const before = z.v; stepFlag(z, lines); assert.equal(z.v, before); assert.match(lines.at(-1), /contested \(2 v 2\)/);
+  const b = squadAt(t, 2, z, 2); const before = z.v; stepFlag(z, lines); assert.equal(z.v, before); assert.equal(lines.at(-1), "F: contested"); // no head count: it would give away fogged enemies
   a.forEach(u => t.W.patch(u, { status: "downed" })); squadAt(t, 2, z, 3); // 5 v 0 counts as 3
   assert.equal(stepFlag(z, lines), 0); assert.equal(z.v, 25);
   assert.equal(stepFlag(z, lines), 1); assert.equal(z.own, 0); assert.equal(z.v, 0); assert.match(lines.at(-1), /neutralized F/);

@@ -73,20 +73,20 @@ test("logistics: load supply at main, resupply, rearm, build FOB / HAB / sandbag
   no(t.order("build", rif, { kind: "fob", x: far.x, y: far.y }), /Combat Engineers build/);
   const cargo = truck.cargo; yes(t.order("build", eng, { kind: "fob", x: far.x + 10, y: far.y })); const fob = [...S.units.values()].find(u => u.mtype === "fob");
   assert.equal(fob.supply, cargo - 3); assert.equal(truck.cargo, 0);
-  t.phase(2, 2); no(t.order("build", eng, { kind: "fob", x: far.x + 15, y: far.y }), /logistics truck|Too close to another FOB/);
+  t.phase(4, 2); no(t.order("build", eng, { kind: "fob", x: far.x + 15, y: far.y }), /logistics truck|Too close to another FOB/);
   yes(t.order("build", eng, { kind: "hab", x: far.x + 15, y: far.y })); assert.equal(fob.supply, cargo - 5);
   t.phase(2, 3); yes(t.order("build", eng, { kind: "sandbags", x: rif.x, y: rif.y })); assert.equal(rif.cover, "hard");
-  t.phase(2, 4); yes(t.order("build", rif, { kind: "crate", x: rif.x, y: rif.y })); // anyone can drop a crate
+  t.phase(4, 4); yes(t.order("build", rif, { kind: "crate", x: rif.x, y: rif.y })); // anyone can drop a crate
   t.W.patch(rif, { ammo: { rifle: 0 } }); t.phase(2, 5); yes(t.order("rearm", rif, {})); assert.equal(rif.ammo.rifle, 6);
   const hab = [...S.units.values()].find(u => u.mtype === "hab"); assert.ok(t.spawnPoints(1).some(p => p.id === hab.id));
-  t.W.patch(rif, { ammo: { ...rif.ammo, frag: 0 } }); const r2 = t.npc(1, "rifle", rif.x, rif.y); t.phase(2, 6); yes(t.order("resupply", r2, { target: rif.id })); assert.equal(rif.ammo.frag, 2); assert.equal(r2.ammo.ammobag, 0);
+  t.W.patch(rif, { ammo: { ...rif.ammo, frag: 0 } }); const r2 = t.npc(1, "rifle", rif.x, rif.y); t.phase(4, 6); yes(t.order("resupply", r2, { target: rif.id })); assert.equal(rif.ammo.frag, 2); assert.equal(r2.ammo.ammobag, 0);
   t.phase(2, 7); no(t.order("resupply", r2, { target: rif.id }), /ammo bag is used up/);
-  const mate = t.npc(1, "rifle", eng.x + 3, eng.y); t.phase(2, 8); yes(t.order("fortify", eng, { target: mate.id }));
+  const mate = t.npc(1, "rifle", eng.x + 3, eng.y); t.phase(4, 8); yes(t.order("fortify", eng, { target: mate.id }));
   t.phase(2, 9); yes(t.order("mine", eng, { x: eng.x + 5, y: eng.y })); assert.equal(eng.ammo.atmine, 1);
-  const foeV = t.veh(2, "apc", eng.x + 5, eng.y + 5); const hp = foeV.hp; t.phase(2, 10); yes(t.order("c4", eng, { target: foeV.id }));
+  const foeV = t.veh(2, "apc", eng.x + 5, eng.y + 5); const hp = foeV.hp; t.phase(4, 10); yes(t.order("c4", eng, { target: foeV.id }));
   assert.ok(foeV.hp < hp && foeV.hp >= hp - 30); assert.equal(eng.ammo.c4, 1);
   const foeHab = t.marker("hab", 2, eng.x + 5, eng.y); t.phase(2, 11); yes(t.order("c4", eng, { target: foeHab.id })); assert.ok(!S.units.has(foeHab.id));
-  t.phase(2, 12); no(t.order("c4", eng, { target: rif.id }), /No C4 left|goes on a vehicle/);
+  t.phase(4, 12); no(t.order("c4", eng, { target: rif.id }), /No C4 left|goes on a vehicle/);
 });
 
 test("vehicle pool: deploy, limits, delays, wrecks come back", () => {
