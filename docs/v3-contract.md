@@ -53,28 +53,28 @@ v2 helpers such as `$`, `toast`, `ll`, `xy`, `markers`, `findTok`, `T` must **no
 
 Any file may use these. **None of them may be redeclared.** Watch out for common words: `build`, `c4`, `repair`, `revive`, `bandage`, `medkit`, `attack`, `label`, `abbr`, `other`, `alive`, `res`, `die`, `pick`, `mod`, `esc`, `dist`, `clamp`, `sleep`, `S`, `W`.
 
-**00-data** `MAPS` (`{id,name,w,h,excl}`), `STATS`, `ARRAY`, `DCS`, `ZONE`(10), `MOVE_ZONES`(6), `EARSHOT`(30), `GRID`(300), `INF_ARMOR`, `WEAPONS`, `SUPP`, `KIT`, `ROLES`, `FIRETEAMS`, `SQUAD_MAX`, `TEAM_MAX`, `PER_SQUAD`, `ARCH`, `FACTIONS`, `LEGACY_F`, `TIERS`, `VEH`, `VTYPE`, `VSTATES`, `BUILD` (buildables `{fob,hab,crate,sandbags}`, not the build stamp), `MARKERS`, `PHASES`, `MODES`, `GAMETYPES`, `MISSIONS`, `EVENTS`, `CAP_STEP`, `TABLE_SIDE`(70), `TABLE_TC`(.625), `team0`, `DEFAULTS`, `REC_ORDER`, `REC`.
+**00-data** `MAPS` (`{id,name,w,h,excl}`), `STATS`, `ARRAY`, `DCS`, `ZONE`(10), `MOVE_ZONES`(6), `EARSHOT`(30), `GRID`(300), `INF_ARMOR`, `WEAPONS`, `SUPP`, `KIT`, `ROLES`, `FIRETEAMS`, `SQUAD_MAX`, `TEAM_MAX`, `PER_SQUAD`, `ARCH`, `FACTIONS`, `LEGACY_F`, `TIERS`, `VEH`, `VTYPE`, `VSTATES`, `BUILD` (buildables `{fob,hab,crate,sandbags}`, not the build stamp), `MARKERS`, `PHASES`, `MODES`, `GAMETYPES`, `MISSIONS`, `EVENTS`, `CAP_STEP`, `TABLE_SIDE`(70), `TABLE_TC`(.625), `TABLE_DEF`(.62), `team0`, `DEFAULTS`, `REC_ORDER`, `REC`.
 
 **10-util** `RNG`, `seedRng(seed)`, `esc`, `mod`, `sgn`, `rid`, `clone`, `die`, `pick`, `clamp`, `sleep`, `rollExpr(expr,crit,penalty)`, `avgDice`, `d20(adv,dis)`, `dist`, `bearing`, `angDiff`, `gridRef(x,y)`, `pointInPoly(p,poly)`, `fac`, `facName`, `arch`, `curMapMeta(id)`.
 
 **15-terrain** `TERRAIN`, `setTerrain(mapId,buffer|null)`, `elevation(x,y)`, `SMOKES`, `eyeHeight(u)`, `lineOfSight(a,b,{eyeA,eyeB,ignoreSmoke})` → `{clear,by:'terrain'|'smoke'|null,at}`.
 
-**20-state** `S`, `HOOK`, `W`, `res(team,k)`, `teamTag`, `other`, `isSoldier`, `alive`, `aboard`, `vehOf`, `onMap`, `posOf`, `label`, `abbr`, `statScore`, `roleBonus`, `statBonus`, `gritMod`, `isSuppressed`, `maxHpFor`, `coverBonus`, `defense`, `vstate`, `moveLimit`, `phaseTeam`, `phaseKind`, `roundPhase`, `teamSoldiers`, `unitData`, `hasChar`, `mainOf`, `newLoadout`.
+**20-state** `S`, `HOOK`, `W`, `res(team,k)`, `teamTag`, `other`, `isSoldier`, `alive`, `aboard`, `vehOf`, `onMap`, `posOf`, `label`, `abbr`, `statScore`, `roleBonus`, `statBonus`, `gritMod`, `isSuppressed`, `maxHpFor`, `coverBonus`, `defense`, `vstate`, `moveLimit`, `phaseTeamAt(phase,round)` (initiative alternates: Team 1 has phases 1–2 in odd rounds, Team 2 in even rounds), `phaseTeam`, `phaseKind`, `roundPhase`, `teamSoldiers`, `unitData`, `hasChar`, `mainOf`, `newLoadout`.
 
-**30-rules** `auraFor`, `rollCheck`, `skillCheck(actor,stat,dc,opts)`, `weaponOf(u,choice)`, `shooterFor`, `flankedBy`, `heliEyes`, `vehArmorVs`, `attack(att,tgt,{weapon,overwatchShot,keepOverwatch})`, `spend`, `afterFire`, `backblast`, `blast(src,center,dice,radius,{w,crit,halveHard})`, `applyDamage`, `destroyVehicle`, `applySupp(att,tgt,cls,hit,mult,radius)`, `suppressiveFire(att,pt)`, `throwGrenade(att,pt,key)`, `addSmoke(pt,r,rounds,team)`, `refreshSmokes()`, `bandage(a,t)`, `revive(a,t)`, `medkit(a,t)`, `benchCrew(u)` (a downed or dead crewman drops to a passenger seat), `crewIn(v,seat)` (the active soldier in a crew seat, or null), `evading(v)`, `killSoldier(u,why)`.
+**30-rules** `auraFor`, `rollCheck`, `skillCheck(actor,stat,dc,opts)`, `weaponOf(u,choice)`, `shooterFor`, `flankedBy`, `heliEyes`, `vehArmorVs`, `attack(att,tgt,{weapon,overwatchShot,keepOverwatch,at})` (`at`: where the target was for range, sight and flanking: an overwatch crossing), `spend`, `afterFire`, `backblast`, `blast(src,center,dice,radius,{w,crit,halveHard,seer})` (hard cover halves it unless `w.indirect`), `areaSplit(team,victims)` → `{seen,unseen}` and `unseenLog(text,parts)` (area effects name only victims `visibleUnits(team)` holds; the others go to a `priv` line for their own team, or a `secret` one for hidden units), `applyDamage`, `destroyVehicle`, `applySupp(att,tgt,cls,hit,mult,radius)`, `suppressiveFire(att,pt)`, `throwGrenade(att,pt,key)`, `addSmoke(pt,r,rounds,team)`, `refreshSmokes()`, `bandage(a,t)`, `revive(a,t)`, `medkit(a,t)`, `benchCrew(u)` (a downed or dead crewman drops to a passenger seat), `crewIn(v,seat)` (the active soldier in a crew seat, or null), `evading(v)`, `killSoldier(u,why)`.
 
-**35-field** `phaseOrigin`, `moveBudgetLeft`, `seatsOf`, `canSit`, `moveUnit(u,to,{gm,ai})` → `{ok,msg,extra}`, `undoMove`, `afterMove`, `embark(u,v,seat)`, `seatUnit`, `unseat`, `changeSeat`, `disembark(u,to,{bail})`, `bailOut(v,by)`, `repair(u,v)`, `restock(u)`, `resupplyFrom(src,tgt)`, `supplySources`, `spendSupply`, `loadSupply(v)`, `build(u,kind,pt)`, `fortify(u,tgt)`, `placeMine(u,pt)`, `c4(u,tgt)`, `evasiveUntil(team)`, `FREE_BASE`, `baseOf(team)` (the main, or without a layer a deployment zone on the team's flank), `spawnPoints(team,sq)` → `[{id,n,x,y}]`, `habBlocked`, `freshSoldier`, `respawn(u,pointId)`, `npcSoldier(team,role,tier,sq,ft,x,y,name)`, `spawnSquad(team,tier,at,{secret})` → `{ok,sq}`, `poolAvailable(team)`, `deployVehicle(team,name,at)` → `{ok,v}`, `makeVehicle(team,vtype,at,extra)`, `syncPool(team,{fresh})`, `returnWrecks(lines)`.
+**35-field** `phaseOrigin`, `moveBudgetLeft`, `seatsOf`, `canSit`, `moveUnit(u,to,{gm,ai})` → `{ok,msg,extra}`, `undoMove`, `afterMove(u,extra,from)` (overwatch looks along the path from `from`; a ground vehicle's move stops at the first enemy mine on its path; one it starts within 10 m of doesn't stop it), `alongPath(a,b,p)`, `minesFor(u)`, `sightOnPath(ow,from,u,rng)`, `embark(u,v,seat)`, `seatUnit`, `unseat`, `changeSeat`, `disembark(u,to,{bail})`, `bailOut(v,by)`, `repair(u,v)`, `BAG_SKIPS`, `restock(u,{bag})` (an ammo bag keeps `ammobag`, `medkit`, `atmine`, `c4` as they are), `resupplyFrom(src,tgt)`, `supplySources`, `spendSupply`, `loadSupply(v)`, `build(u,kind,pt)`, `fortify(u,tgt)`, `placeMine(u,pt)` (not within 10 m of a visible enemy ground vehicle), `c4(u,tgt)`, `evasiveUntil(team)`, `FREE_BASE`, `baseOf(team)` (the main, or without a layer a deployment zone on the team's flank), `spawnPoints(team,sq)` → `[{id,n,x,y}]`, `habBlocked`, `freshSoldier`, `respawn(u,pointId)`, `npcSoldier(team,role,tier,sq,ft,x,y,name)`, `spawnSquad(team,tier,at,{secret})` → `{ok,sq}`, `poolAvailable(team)`, `deployVehicle(team,name,at)` → `{ok,v}`, `makeVehicle(team,vtype,at,extra)`, `syncPool(team,{fresh})`, `returnWrecks(say)` (`say(team,text)`: each side hears only its own wrecks).
 
-**40-objectives** `CHAIN_TYPES`, `setupObjective(L,{lane})` (pure), `startDestructionPhase(i)`, `cacheDestroyed`, `objOn`, `activeFlags()` → `{index:[teams]}`, `hexCapturable(i,team)`, `inZone`, `stepFlag`, `objectiveStep(lines)`, `winner()` → `{team,why}|null`; front bases `FRONT_SUPPLY`, `FRONT_FOB`, `INV_FOB`, `DES_FRONT`, `DES_DEF`, `alongLine(a,b,d)`, `placeFront(t,p,name)`, `invasionFront(i)`, `phaseCentre(i)`, `destructionFront(i)`; TC `HEX_TICKETS`, `TC_BLEED`. A lost flag costs `game.flagTickets`, except in Invasion, where (Squad Wiki) the defenders lose nothing and the attackers gain `flagTickets`.
+**40-objectives** `CHAIN_TYPES`, `setupObjective(L,{lane})` (pure), `startDestructionPhase(i)`, `cacheDestroyed`, `objOn`, `activeFlags()` → `{index:[teams]}`, `hexCapturable(i,team)`, `inZone`, `stepFlag`, `objectiveStep(lines)`, `winner()` → `{team,why}|null`; front bases `FRONT_SUPPLY`, `FRONT_FOB`, `INV_FOB`, `DES_FRONT`, `DES_DEF`, `alongLine(a,b,d)`, `placeFront(t,p,name)`, `INV_ATK`, `INV_FORM`, `invasionFront(i)`, `invasionSpots(i)`, `phaseCentre(i)`, `destructionFront(i)`, `destructionSpots(i)` (form-up spots per team), `formUp(t,spots,far)`, `REGROUP`, `regroup(spots,where)` → log line; `spotCaches()` (marks an enemy cache `spotted[team]` once a unit sees it within `SPOT_CACHE` or recon covers it; called after every move, by recon and at Cleanup); TC `HEX_TICKETS`, `TC_BLEED`. A lost flag costs `game.flagTickets`, except in Invasion, where (Squad Wiki) the defenders lose nothing and the attackers gain `flagTickets`.
 
-**45-vision** `SPOT_BASE`, `SPOT_AWR`, `SPOT_CACHE`, `spotRange(viewer,target)`, `recentFire(round)` (a shot stays visible through the other team's next turn), `viewersOf(team)`, `spottedBy(team)` → `Set<id>`, `visibleUnits(team,{admin})`.
+**45-vision** `SPOT_BASE`, `SPOT_AWR`, `SPOT_CACHE`, `spotRange(viewer,target)`, `recentFire(round)` (a shot stays visible through the other team's next turn: the rest of its round and the next one up to phase 4), a cache in `spotted[team]` stays in `spottedBy(team)`, `viewersOf(team)`, `spottedBy(team)` → `Set<id>`, `visibleUnits(team,{admin})`.
 
 The engine's rule functions all return `{ok:false,msg}` when they refuse, and otherwise `{ok:true,...}` after writing through `W` and logging with `W.log`.
 
 ### Known engine gaps that 55-orders fills
 - There is no cleanup routine (bleed-out and so on). `ORD.cleanup()` does that (§8.2).
 - Nothing sets `acted`, `auraRound`, `calledBy`, `callRound`, `recon`, `used.rally`, `used.versatile`, `used.ammobag`, `setup`, `overwatch` or `needReload:false`. The orders do.
-- Evasive Driving: `moveUnit` stamps `evasiveUntil=round*10+phase` of the other team's next Action phase, and `attack` gives disadvantage while `round*10+phase<=evasiveUntil` ("until next round" for either team).
+- Evasive Driving: `moveUnit` stamps `evasiveUntil=round*10+phase` of the other team's next Action phase (from `phaseTeamAt`, so it follows the alternating initiative), and `attack` gives disadvantage while `round*10+phase<=evasiveUntil` ("until next round" for either team).
 - Flares (`VEH.*.flares`) have no rule. Leave them unimplemented.
 
 ---
@@ -86,7 +86,7 @@ The engine's rule functions all return `{ok:false,msg}` when they refuse, and ot
 
 New fields this contract adds (written only through `W.set`):
 - `S.game.over`: `null | {team:0|1|2, why, round}`. It's set when `winner()` first returns non-null. Orders other than `gm.*` are refused while it's set.
-- `S.game.turnSeconds`, `S.game.fog`, `S.game.ticketScale` (`"layer"|"sheet"`), `S.game.minutesPerRound` and `S.game.npcRespawn` already exist in `DEFAULTS.game`.
+- `S.game.turnSeconds`, `S.game.fog`, `S.game.ticketScale` (`"layer"|"sheet"`), `S.game.minutesPerRound` and `S.game.npcRespawn` already exist in `DEFAULTS.game`. `S.game.autoPhase` (default `true`, a `gm.game` boolean) lets empty Orders and Cleanup phases advance on their own (`HOST.autoPhase()`).
 - `S.teams[n].recon`: `[{x,y,r,until}]`, which 45-vision already reads. `S.teams[n].start`, `.epoch`, `.used`, `.wrecks`, `.ctl` (`"players"|"gm"|"ai"`), `.f`, `.u` already exist.
 - `S.roster`: `{[uid]: {team:0|1|2, pc:unitId|null, ts} | null}`. It's keyed by `user.id()`, and a `null` value means removed. Store ids only, never names.
 
@@ -166,8 +166,8 @@ ctx = { uid:string|null, admin:boolean, ai:boolean, host:boolean, team:0|1|2 }
 | `editpc` | pc | `{name?,role?,sq?,ft?,stats?}` | any | – | `name` can change any time. `role`, `sq`, `ft` and `stats` can change only while the PC is dead, inside its main (`mainOf`), or in round 1; a role change runs `restock`. Uses `roleBlock` with `except=u.id`. |
 | `roll` | any or null | `{expr,label?}` | any | free | Dice tray. `rollExpr(expr)` with `expr` matching `/^\d{0,2}d\d{1,3}([+-]\d{1,3})?$/`. Logs `kind:"roll"`. |
 | `check` | soldier | `{stat,dc,adv?,dis?,label?}` | any | free | `skillCheck(u,stat,dc,{adv,dis,label})` |
-| `reroll` | pc, role `rifle` | – | any | free | Versatile: once per scene (`used.versatile`). Needs `u.lastFail` from this scene's round. `skillCheck(u,lastFail.stat,lastFail.dc,{label:"Versatile reroll"})` |
-| `deploy` | – | `{team,name,x?,y?}` | any (players: phase 0 or own team's phases) | – | `deployVehicle(team,name,at)`. Players may only deploy for their own team; `at` is `mainOf(team)`, or the map center for free play. Admins may pass `x,y`. Sets `autoCrew:true` when `S.teams[team].ctl!=="players"` (the AI and GM crews). |
+| `reroll` | pc, role `rifle` | – | any | free | Versatile: once per scene (`used.versatile`). Needs an active soldier and `u.lastFail` from this scene's round; a rerolled attack also needs the shooter's Action phase and a target the attack could still take (`tgtWhy`, twice the weapon's range). `skillCheck(u,lastFail.stat,lastFail.dc,{label:"Versatile reroll"})` |
+| `deploy` | – | `{team,name,x?,y?}` | any (players: phase 0 or own team's phases) | – | `deployVehicle(team,name,at)`. Players may only deploy for their own team; `at` is the team's `front` FOB after a front start (its front HAB if the FOB is gone), else `baseOf(team)` (the main, or the deployment zone in free play), with 20 m jitter. Admins may pass `x,y`. Sets `autoCrew:true` when `S.teams[team].ctl!=="players"` (the AI and GM crews). |
 | `auto` | – | – | own team's move/act | – | Plays the sender's team NPCs (never a PC) for the current phase with `AI.run(ctx.team, o=>apply(o,ctx))`; every NPC order is validated with the player's own ctx. Only for teams with `ctl==="players"`. Nested orders share the `auto` order's undo group. |
 
 **Movement and posture**
@@ -227,13 +227,13 @@ ctx = { uid:string|null, admin:boolean, ai:boolean, host:boolean, team:0|1|2 }
 |---|---|---|---|---|---|
 | `aura` | soldier, role `sl` | – | own | free | Once per round: `W.patch(u,{auraRound:S.turn.round,auraUsed:[]})` and logs it. `rollCheck` applies it. |
 | `rally` | soldier, role `sl` | `{x?,y?}` | own | free | Once per mission (`used.rally`). Within 20 m of the SL; defaults to SL +12 m. `W.add({kind:"marker",mtype:"rally",team,sq:u.sq,map,x,y,name:"Rally "+u.sq})` |
-| `support` | soldier, role `sl` | `{asset:index,x,y}` | act | action | A commander asset from `unitData(team).ca`, or the default `["Artillery barrage","Recon drone"]`. Cost is 1 CP (`res(team,"cp")`); air assets (v2's regex) cost `AIR_CP` = 2, 1 when `arch==="us"` (the perk is "1 less"; at a base of 1 it made US air free and unlimited). Exposed as `ORD.assetCost(asset,team)`. If the name matches `/recon\|uav\|drone/i`, push `{x,y,r:300,until:round+1}` to `teams[n].recon`. Otherwise `blast(u,p,"3d6",25,{w:{cls:"explosive"}})` + `applySupp(u,{...p,id:"strike"},"explosive",false,1,40)`, log `kind:"attack"`, `W.ledger(team,"cp",-cost,asset)`. (These are v2's numbers, kept.) |
+| `support` | soldier, role `sl` | `{asset:index,x,y}` | act | action | A commander asset from `unitData(team).ca`, or the default `["Artillery barrage","Recon drone"]`. Cost is 1 CP (`res(team,"cp")`); air assets (v2's regex) cost `AIR_CP` = 2, 1 when `arch==="us"` (the perk is "1 less"; at a base of 1 it made US air free and unlimited). Exposed as `ORD.assetCost(asset,team)`. If the name matches `/recon\|uav\|drone/i`, push `{x,y,r:300,until:round+1}` to `teams[n].recon`. Otherwise `blast(u,p,"3d6",20,{w:{cls:"explosive"}})` + `applySupp(u,{...p,id:"strike"},"explosive",false,1,40)`, log `kind:"attack"`, `W.ledger(team,"cp",-cost,asset)`. Table additions (the sheet gives no support numbers): v2's 3d6, with the radius cut from 25 m to the Artillery vehicle's 20 m. |
 
 **GM** (`ctx.admin` required)
 
 | type | params | effect |
 |---|---|---|
-| `gm.game` | `{patch}` | `W.set("game",patch)` using only these keys: `map, mode, type, mission, briefing, events, suppDecay, flagTickets, freeMove, fog, ticketScale, turnSeconds, npcRespawn, minutesPerRound, hostNote`. A `mode` change also sets `teams[1].ctl="players"` and `teams[2].ctl` to `gm`, `ai` or `players`. A `map` change also does `W.set("obj",{type:"free"})` and calls `syncLayer()`. |
+| `gm.game` | `{patch}` | `W.set("game",patch)` using only these keys: `map, mode, type, mission, briefing, events, suppDecay, flagTickets, freeMove, fog, ticketScale, turnSeconds, npcRespawn, minutesPerRound, hostNote`. A `mode` change also sets `teams[1].ctl="players"` and `teams[2].ctl` to `gm`, `ai` or `players`, and (like a `gm.team` ctl change) drops roster entries on a side players no longer control, unless that uid's PC is on it. A `map` change also does `W.set("obj",{type:"free"})` and calls `syncLayer()`. |
 | `gm.team` | `{team,patch:{f?,u?,ctl?}}` | A faction change (`f`) without `u` defaults `u` to that faction's Air Assault unit (or the first one) in `S.unitsData`. A change to `f` or `u` resets `used:{}` and `wrecks:[]`. |
 | `gm.layer` | `{layer:id\|null,lane?,factions?:bool}` | `null` → `W.set("obj",{type:"free"})`. Otherwise `L=LAYERS[S.game.map].find(l=>l.id===layer)`. It sets `W.set("obj",setupObjective(L,{lane}))`, `S.layer=L` (through `syncLayer()`) and `game.type=L.mode`. Tickets: with `ticketScale==="layer"`, `start.tickets=L.t[n-1]` (×1.1 when `arch==="mil"`), and each team's `epoch+1` (which resets the ledger). With `factions:true`, `teams[n].u=L.df[n-1]` and `.f` comes from that unit. For Destruction, `startDestructionPhase(0)`. Both branches start a new battle (`newBattle`): each team's `epoch+1`, `turn` round 1 phase 0, per-round unit stamps (`mv`, `acted`, `firedRound`, `calledBy`...) cleared, `deadRound` and smoke `until` rebased to the new round, wrecks dropped and `used` recounted from the pool vehicles left on the board (`syncPool(n,{fresh:true})`). Logs the lane and flag chain. |
 | `gm.res` | `{team,res:"tickets"\|"supply"\|"cp",delta}` | `W.ledger(team,res,delta,"GM")` |
@@ -242,7 +242,7 @@ ctx = { uid:string|null, admin:boolean, ai:boolean, host:boolean, team:0|1|2 }
 | `gm.place` | actor + `{x,y}` | Teleports, ignoring phase and budget: `W.patch(u,{x,y,mv:null})`, and moves passengers along. For markers and caches, `moveUnit(u,p,{gm:true})`. |
 | `gm.restore` | actor | `freshSoldier` stats in place (soldiers), or full `hp` and `status:"active"` (vehicles and caches) |
 | `gm.remove` | actor | `W.del(u)`. Unseats passengers first. If it's a PC, clears `roster[owner].pc`. A pool vehicle goes back to its pool (`syncPool`). |
-| `gm.scene` | – | `scene+1`. Clears `used.versatile` and `used.ammobag` on every unit. (Medkit-per-scene keys off `scene` already.) |
+| `gm.scene` | – | `scene+1`. Clears `used.versatile` and `used.ammobag` on every unit. (Medkit-per-scene keys off `scene` already; a new battle clears `medkitScene` with the other round stamps.) |
 | `gm.turn` | `{round?,phase?}` | `W.set("turn",{...,phaseStart:Date.now()})` |
 | `gm.clearDead` | – | `W.del` every non-PC dead soldier and destroyed vehicle |
 | `gm.clearLog` | – | `S.log.length=0`, then `HOOK.log(null)`. The host rewrites `dm/log`. |
@@ -250,11 +250,11 @@ ctx = { uid:string|null, admin:boolean, ai:boolean, host:boolean, team:0|1|2 }
 | `gm.resume` | – | Clears `turn.hold`. |
 | `gm.event` | – | `die(6)` on `S.game.events`, logged with `kind:"roll"`. The effects are narrative (the GM adjudicates). |
 | `gm.toMain` | – | Puts every active soldier and vehicle on the map at `mainOf(team)` with jitter |
-| `gm.roster` | `{uid,team}` | Sets or clears (`team:0` → `null`) a roster entry |
+| `gm.roster` | `{uid,team}` | Sets or clears (`team:0` → `null`) a roster entry. Clearing it also frees the player's soldier (`owner:null`), so the player can join again |
 | `gm.narrate` | `{text}` | `W.log({kind:"system",actor:"Narrator",result:"narration",text})` |
 | `gm.purgeV2` | – | Host-only side effect (not `W`). `HOST.purgeV2()` deletes the v2 docs (§11). |
-| `gm.front` | – | Flag, hex and cache layers. Skips the approach march and sets `obj.front=true`. RAAS/AAS: each side holds the flags up to the middle one and forms up `FRONT_GAP` (135 m) past its edge, using the shorter side's room for both; each gets a front FOB (10 supply) + HAB at most `FRONT_FOB` (200 m) behind the middle flag's edge. Invasion: attackers form up 200 m short of the first flag, defenders on it; `invasionFront(-1)` gives each a FOB + HAB. Destruction: attackers form up 120 m from the phase's caches toward their main; defenders split by squad onto the caches, 20 m behind them; `destructionFront(phase)`. Territory Control: each side forms up on its border hex nearest the neutral hexes (or the map centre), with a FOB + HAB just behind it. With `obj.front`, Cleanup moves the Invasion bases up when a flag falls and `cacheDestroyed` moves the Destruction bases to the next phase (`placeFront(t,p,name)` in 40-objectives replaces a team's `front` FOB/HAB, keeping its supply). Used by the solo seed and the wizard's "Start at the front line". |
-| `gm.tickets` | `{scale:"table"\|"layer"}` | Sets both teams' `start.tickets` so `res()` equals the layer's tickets (×1.1 for militia), times `clamp(n/TABLE_SIDE,.1,1)` for `"table"`, where n is the larger side's live soldiers (TC layers also ×`TABLE_TC`). Minimum 10. The wizard ("Starting tickets", default table) and the solo seed send it after spawning. |
+| `gm.front` | – | Flag, hex and cache layers. Skips the approach march and sets `obj.front=true`. RAAS/AAS: each side holds the flags up to the middle one and forms up `FRONT_GAP` (135 m) past its edge, using the shorter side's room for both; each gets a front FOB (10 supply) + HAB at most `FRONT_FOB` (200 m) behind the middle flag's edge. Invasion: attackers form up 200 m short of the first flag, defenders on it; `invasionFront(-1)` gives each a FOB + HAB. Destruction: attackers form up 120 m from the phase's caches toward their main; defenders split by squad onto the caches, 20 m behind them; `destructionFront(phase)`. Territory Control: each side forms up on its border hex nearest the neutral hexes (or the map centre), with a FOB + HAB just behind it. With `obj.front`, Cleanup moves the Invasion bases up when a flag falls (the attacker FOB `INV_ATK` 240 m short of the next flag) and `cacheDestroyed` moves the Destruction bases to the next phase (`placeFront(t,p,name)` in 40-objectives replaces a team's `front` FOB/HAB, keeping its supply); then, at that Cleanup, every active soldier and vehicle more than `REGROUP` (250 m) from its side's form-up spot (`invasionSpots`/`destructionSpots`) rejoins it, as at the start (`formUp`), so the walk between objectives is skipped. Downed soldiers stay put. Used by the solo seed and the wizard's "Start at the front line". |
+| `gm.tickets` | `{scale:"table"\|"layer"}` | Sets both teams' `start.tickets` so `res()` equals the layer's tickets (×1.1 for militia), times `clamp(n/TABLE_SIDE,.1,1)` for `"table"`, where n is the larger side's live soldiers (TC layers also ×`TABLE_TC`; Invasion and Destruction defenders also ×`TABLE_DEF`, since their layer tickets are 3–5× the attackers'). Minimum 10. The wizard ("Starting tickets", default table) and the solo seed send it after spawning. |
 | `gm.clearBoard` | `{keepPCs?}` | Removes every unit (or every unit but the PCs) in one order, unseating passengers and clearing `roster[uid].pc` for removed PCs. The wizard uses it instead of one `gm.remove` per unit. Removed pool vehicles go back to their pools. |
 
 ### 5.5 Feedback
@@ -315,12 +315,12 @@ What this means:
 // pub/view   (everyone)
 { v:3, rev, ts, host:uid|null, build, game, turn, teams, obj, roster, units:[Unit...], log:[LogEntry...≤60] }
 // vis/<uid>  (that player, plus admins)
-{ v:3, rev, team:0|1|2, units:[Unit...], log:[LogEntry...≤60], fb:[{oid,ok,msg,ts}...≤10], done:[[oid,0|1]...≤60], ack:{p:seq,g:seq} }
+{ v:3, rev, team:0|1|2, units:[Unit...], log:[LogEntry...≤60], own?:{recon,used,wrecks}, fb:[{oid,ok,msg,ts}...≤10], done:[[oid,0|1]...≤60], ack:{p:seq,g:seq} }
 
 // LogEntry (engine W.log + order stamping)
 { id, ts, round, kind:"check"|"attack"|"system"|"roll", actor, team, result, text, detail, notes, by?, oid?, tt? }
 ```
-**Teams in projections.** Clients have no ledger, so in `pub/view` and `vis/*` each team is written as `{...S.teams[n], start:{tickets:res(n,"tickets"),supply:res(n,"supply"),cp:res(n,"cp")}, base:S.teams[n].start}`. Clients set `S.ledger=[]`, so `res()` returns the current values unchanged, and the UI shows "current / base" for tickets.
+**Teams in projections.** Clients have no ledger, so in `pub/view` and `vis/*` each team is written as `{...S.teams[n], start:{tickets:res(n,"tickets"),supply:res(n,"supply"),cp:res(n,"cp")}, base:S.teams[n].start}`. Clients set `S.ledger=[]`, so `res()` returns the current values unchanged, and the UI shows "current / base" for tickets. Under fog, `pub/view` drops each team's `recon`, `used` and `wrecks`; a player's `vis/<uid>.own` carries their own team's, which `_applyView` merges back into `S.teams[team]`.
 
 **Size caps.** A document holds at most 256 KiB. If a serialized `dm/units` passes 200 KB, the host prunes dead NPC soldiers whose `deadRound<round-5` (when `npcRespawn` is off) and destroyed vehicles older than 3 rounds. If `pub/view` or `vis/*` passes 200 KB, it drops the log to 20 entries. When `S.ledger.length>800`, the host folds the oldest 400 entries that aren't referenced by `W.stack` into one entry per `(team,res,epoch)` (`id:"fold-"+rid()`, `why:"earlier rounds"`), so `res()` doesn't change.
 
@@ -332,9 +332,9 @@ What this means:
 - **Units.** For `vis`, `visibleUnits(team)` (secret units excluded; fog applied when `S.game.fog`). For `pub`, `visibleUnits(0)`: with fog off that's every non-secret unit apart from mines; with fog on, only neutral units and smoke.
 - **Redaction.** Units of another team in `vis`/`pub` keep only `id, kind, team, map, x, y, in, role, tier, vtype, mtype, status, cover, name, sq, ft, heading, r, until, faction`. Your own team's units are sent whole.
 - **Log.** An entry is visible to team T when `!S.game.fog || !e.team || e.team===T || e.tt===T`. `pub` only gets entries with `!S.game.fog || !e.team`. Each takes the newest 60.
-- `vis/<uid>` is written for every uid in `S.roster`, and for every uid that has sent an order (for `fb`/`ack`), admins included.
+- `vis/<uid>` is written for every uid in `S.roster`, and for every uid that has sent an order (for `fb`/`ack`), admins included. A uid stays on that list for the host session once rostered, so a removed player gets a team 0 view. Under fog, projections wait until `HOST.terrainReady()` (this map's terrain with heights). The timer, auto-advance and the AI wait for `HOST.mapReady()` (this map's terrain and layer list fetched, or failed), local tables included.
 - **Admins who aren't the host** don't use projections. They subscribe to `dm/state`, both unit slots (taking the higher `wid`) and `dm/log`, and fill `S` with the full truth, ledger included. That also makes them a ready standby if the host's lease lapses.
-- **Applying on clients (`NET`).** `S.game/turn/teams/obj/roster` come from `pub`. `S.units` is a new `Map` built from `vis.units` when a `vis` doc with `team` exists, otherwise from `pub.units`. `S.log` comes from `vis.log` or `pub.log`. Set `S.ledger=[]`, call `syncLayer()` and `refreshSmokes()`. If `S.game.map` changed, call `DATA.ensureMap`. Then fire `HOOK.doc("view")`. Ignore a document whose `rev` is lower than the last one applied from that same path.
+- **Applying on clients (`NET`).** `S.game/turn/teams/obj/roster` come from `pub`. `S.units` is a new `Map` built from `vis.units` when a `vis` doc with `team` exists and carries the same host session (`hs`) as `pub`, otherwise from `pub.units`. `S.log` comes from `vis.log` or `pub.log`. Set `S.ledger=[]`, call `syncLayer()` and `refreshSmokes()`. If `S.game.map` changed, call `DATA.ensureMap`. Then fire `HOOK.doc("view")`. Ignore a document whose `rev` is lower than the last one applied from that same path.
 
 ---
 
@@ -362,7 +362,7 @@ const AI = {
 ```
 - **The AI controls** units where `u.team===team && !u.owner` and `S.teams[team].ctl==="ai"`. It must not use enemy positions outside `AI.known(team)`, which means no reading of `S.units` for enemies directly.
 - **Behaviors (TODO 1).** Its tuning numbers are `// add:` constants at the top of the file.
-  - *Cohesion:* squad members end their moves within about 40 m of their SL.
+  - *Cohesion:* squad members end their moves within `COHESION` (55 m) of their SL, on a `FORM_R` (26 m) ring, and points with squadmates within `SPREAD` (12 m) score worse, so one 20 m strike can't take a whole squad.
   - *Attack/defend split:* squads get `attack` or `defend` from `activeFlags()` / `S.obj` (TC: border hexes from `hexCapturable`; Destruction: the defender guards caches, the attacker searches the polygons of `O.phases[O.phase]`).
   - *Flanking:* attack squads approach from a bearing at least 60° away from the bearing of the main friendly contact, so `flankedBy` gives them advantage.
   - *Least exposure:* score about 8 candidate points within `moveBudgetLeft(u)` by counting known enemies with `lineOfSight` to them (lower is better) and by elevation, then `cover:"light"`, or `"hard"` within 8 m of sandbags.
@@ -370,9 +370,11 @@ const AI = {
   - *Medics* revive or bandage before they shoot.
   - *MG* sets up when an enemy is known within `gpmg` range, and stays set up.
   - *AR* uses `suppress` on clustered enemies (2+ within 15 m).
-  - *SL:* `aura` every round when 2+ squadmates are within `EARSHOT`; `rally` once, 50–150 m behind the squad; `support` when `res(team,"cp")>0` and 3+ known enemies cluster within 25 m.
+  - *SL:* `aura` every round when 2+ squadmates are within `EARSHOT`; `rally` once, 50–150 m behind the squad; `support` when `res(team,"cp")>0` and 3+ known enemies cluster within 20 m (the strike radius).
   - *Engineers* `build` a `fob` near a truck with cargo, `sandbags` on defended flags, and lay mines on roads near defended flags (use the mains-to-flag line).
-  - *Dead AI soldiers* `respawn` at their squad's rally, then a HAB, then the main.
+  - *Commitment:* attack squads within `ASSAULT_R` (250 m) of their goal weigh exposure at `EXPO_ASSAULT`; one that hasn't gained 20 m in `STALL_ROUNDS` (2) goes in ignoring exposure (no standoffs out of sight).
+  - *Destruction hunt:* without a known cache, attackers search where they see defenders (inside a cache zone or within `HUNT_R` of it) before sweeping the polygons, and the SL flies a recon drone over the goal (1 CP).
+  - *Dead AI soldiers* `respawn` at their squad's rally or a HAB, whichever is nearest the squad's goal, then the main.
   - *Vehicles* with `autoCrew` move toward the active flags while staying out of known AT range when they can, and fire `attack` with their best weapon index for the target type.
 
 ### 8.2 `55-orders.js` (TODO 2)
@@ -403,7 +405,7 @@ const ORD = {
 4. **Suppression decay:** `supp=max(0,supp-S.game.suppDecay)`. Clears `auraUsed`.
 5. **Smoke expiry:** delete smoke markers with `until<=S.turn.round+1`, then `refreshSmokes()`. Recon expiry: `teams[n].recon` keeps `until>=round+1`.
 6. **Overruns:** a rally with an active enemy soldier within 50 m (`// add:`, same radius as `habBlocked`) is deleted and logged. A HAB isn't deleted; `habBlocked` already stops spawns there.
-7. **Wrecks:** `returnWrecks(lines)`.
+7. **Wrecks:** `returnWrecks(say)`, to each team's own Cleanup line.
 8. **NPC respawn:** if `S.game.npcRespawn`, every dead `npc` whose team isn't `ctl:"players"`, with `round>=deadRound+2` and `res(team,"tickets")>0`, does `respawn(u)`.
 9. **Objectives:** `objectiveStep(lines)`.
 10. Then the `phase` order sets `turn={round:round+1,phase:0,phaseStart:Date.now()}` and logs `"Round N begins"` with the lines as `detail`.
@@ -428,6 +430,7 @@ const NET = {
                                   // others → [...S.units.values()] (already the projection)
   ping(p), presence(patch),       // room emit("ping",{x,y,map,team,gm}) and presence({cur:[x,y],map,team,gm}), throttled to 60 ms; no-ops offline
   hidePeer(v) -> bool,            // under fog, a player's screen drops cursors and pings from the other side and from the GM
+                                  // under fog no screen sends them at all (presence goes with cur:null, ping returns false): the room reaches everyone
   async narrate(prompt) -> string // sample(prompt,{modelTier:"quick",cache:false}).text; throws {code} on failure
 };
 const HOST = {
@@ -443,10 +446,13 @@ const HOST = {
                           // at most 30 per uid per 10 s (extra ones get fb "Slow down"); records fb and ack
   tick(),                 // after every apply and on a 1 s timer while hosting: AI turns (AI.step after 600 ms, one phase per tick),
                           // turn timer (when ORD.timerLeft()<=0 → ORD.advance(host ctx)), and the ledger fold
+  autoPhase() -> boolean, // Orders/Cleanup advance by themselves after AUTO_DELAY (900 ms) when game.autoPhase, no freeMove, no GM hold,
+                          // not PvP (both ctl "players"), not AI vs AI (AI.step plays those) and not while UI.busy (the wizard)
   async migrateV2() -> boolean,   // §11
   async purgeV2(),
   seedDemo(),             // the solo/demo setup (§10)
-  saveLocal(), loadLocal() // solo persistence to localStorage "sd3:solo" (try/catch; per-viewer convenience only)
+  saveLocal(), loadLocal(), // solo persistence to localStorage "sd3:solo" (try/catch; per-viewer convenience only)
+  unload()                // pagehide: flushes only what is still waiting (a solo table saves on every change, so a cleared save stays cleared)
 };
 ```
 - **The host's own orders** call `ORD.apply` directly (no db round trip) and then `HOST.flush()`.
@@ -478,7 +484,7 @@ const MAP = {
   onPingSend:null,    // ({x,y})  → NET.ping
 };
 ```
-- **Tokens:** v2 look and CSS classes (`.tok`, `.tok.vehicle`, `.tok.marker`, `.sel`, `.downed`, `.dead`, `.hidden` for `secret`). Team colour is relative to the viewer: `blue` = `NET.myTeam()` (team 1 when that's 0), `red` = the other team, `neutral` = 0. Vehicles carry a passenger count badge, a heading tick and a damage state colour (`vstate`). Units aboard a vehicle (`in`) aren't drawn on their own. On `(pointer:coarse)`, tokens are 1.3× bigger.
+- **Tokens:** v2 look and CSS classes (`.tok`, `.tok.vehicle`, `.tok.marker`, `.sel`, `.downed`, `.dead`, `.hidden` for `secret`). Team colour is relative to the viewer: `blue` = `NET.myTeam()` (team 1 when that's 0), `red` = the other team, `neutral` = 0. Vehicles carry a passenger count badge, a heading tick and a damage state colour (`vstate`). Units aboard a vehicle (`in`) aren't drawn on their own. On `(pointer:coarse)`, tokens are 1.3× bigger. Tokens (not markers or caches) closer on screen than a token's width fan out on a sunflower spiral around their centre, with a thin leader line to the true spot; this is display only and redone each frame and on zoom, and `nearPick` uses the drawn spot.
 - **Markers:** FOB (with a radius circle), HAB, rally, crate, sandbags, mine (only when it's in `NET.units()`), smoke (a `r` circle), cache, obj.
 - **Tap-to-move:** with the select tool and a selected unit where `MAP.canMove(u)`, a tap on the map draws a ghost path from the unit to the tap point, clamped to `moveBudgetLeft(u)`, with a label showing distance, zones and `elevation` Δ. A confirm bar (**Move** / **Cancel**) appears inside the map container, and **Move** calls `MAP.onMove(u,p)`. On desktop, dragging a token gives the same preview, and dropping it confirms right away.
 - **Ruler:** two clicks. The label shows distance, zones and the selected unit's weapon bands.
@@ -509,12 +515,13 @@ const UI = {
 - **Sheet tab:** soldier (stats, HP, suppression vs grit, ammo per `WEAPONS` key, status pills, cover) or vehicle (seats via `seatsOf`, passengers, each weapon with its `vammo`, cargo, smoke, `vstate` + `VSTATES` text). **Action buttons come from `ORD.actionsFor(u,ctx)`**: `target:"unit"` → `MAP.pick({kind:"unit"})`; `"point"` → `MAP.pick({kind:"point"})`; `"seat"` → a modal listing the seats with `canSit` reasons; `"form"` → inline inputs (skill check, enlist). Disabled buttons show `why` as their title. GM controls (patch, place, restore, remove, reveal/hide via `secret`) appear when `S.me.isDM`.
 - **Teams tab:** the objective chain, hexes and phase status; tickets, supply and CP via `res()` (current/`base`); squads (port v2's `squadRoster`); join buttons (`join` order); player names via `user.profiles` (store ids only; set names with `textContent`).
 - **Log tab:** `S.log`, the dice tray (`roll` order), names via `by`.
-- **GM tab** (`S.me.isDM`): game type and layer (from `S.layerIndex[S.game.map]`; lane picker; "use layer factions"), fog, turn timer (`turnSeconds`), ticket scale, minutes per round, NPC respawn, suppression decay, flag tickets, free move, mode, teams (faction, unit, ctl), resources ±, spawn (npc, squad, marker, vehicle, cache at `MAP.center()` or a picked point), vehicle pools (`poolAvailable`), mission and briefing, events, narrator (`NET.narrate` then `gm.narrate`), housekeeping (scene, turn reset, clear dead, clear log, **undo**, purge v2), a "player view" toggle (`UI.playerView`), and host status.
+- **GM tab** (`S.me.isDM`): game type and layer (from `S.layerIndex[S.game.map]`; lane picker; "use layer factions"), fog, turn timer (`turnSeconds`), ticket scale, minutes per round, NPC respawn, suppression decay, flag tickets, free move, mode, teams (faction, unit, ctl), resources ±, spawn (npc, squad, marker, vehicle, cache at `MAP.center()` or a picked point), vehicle pools (`poolAvailable`), mission and briefing, events, narrator (`NET.narrate` then `gm.narrate`), housekeeping (scene, turn reset, clear dead, clear log, **undo**, purge v2), a "player view" toggle (`UI.playerView`), "Auto-advance empty phases" (`autoPhase`), and host status.
+- **New game wizard:** in Squad vs AI the Forces step offers Easy / Normal / Hard (table addition): the AI fields as many squads as Team 1, one tier lower / the same tier / one tier higher (past either end of `TIERS` it's one squad fewer / more). Editing Team 2's squads or tier by hand makes it Custom. Options include "Auto-advance empty phases" (not in PvP).
 - **Codex tab:** roles (`ROLES` + loadout `items` + `WEAPONS` stats + `REC`), weapons table, vehicles (`VEH`: hp, armor, def, spd, crew, pax, weapons, special, weak, tickets), factions (`FACTIONS`, `ARCH`, units from `S.unitsData`), tiers, buildables (`BUILD`).
 - **Rules tab:** built from the v3 data (d20+stat vs Defense, ranges in zones, `SUPP`, `PHASES`, health, `VSTATES`, game types). **No v2 `BANDS`.** Mark table additions (`add:true`).
-- **Turnbox:** the current phase, whose turn it is, "AI is playing…" when `ctl==="ai"`, and the advance button (`ORD.canAdvance` → `ORD.advance` through `UI.order("phase",null,{from:roundPhase()})`). **`#timer`:** `ORD.timerLeft()` re-rendered every second (display only).
+- **Turnbox:** the current phase, whose turn it is, "AI is playing…" when `ctl==="ai"`, and the advance button (`ORD.canAdvance` → `ORD.advance` through `UI.order("phase",null,{from:roundPhase()})`). While `HOST.autoPhase()` holds it says the phase moves on by itself (the button still works). **`#timer`:** `ORD.timerLeft()` re-rendered every second (display only).
 - **Banner:** `S.game.over` → a win or loss banner relative to `NET.myTeam()`. `MAP.onPrompt` text goes in the banner too.
-- **Phone (≤900px or `pointer:coarse`):** the panel collapses behind `#panelToggle` (a bottom sheet), and tap targets are at least 40 px.
+- **Phone (≤900px or `pointer:coarse`):** the panel is a bottom drawer, `UI.drawer` = `"closed"|"peek"|"full"` (`UI.setDrawer`; `UI.open` is `drawer!=="closed"`). Tap `#panelToggle` for peek ↔ full, swipe it up or down a step, `#panelClose` closes. `#app.sheet-peek`/`.sheet-full` set `--over` (how far the drawer covers the map: `min(34dvh,300px)` / `min(74dvh,640px)`), and the HUD, banner, toasts and the move confirm bar sit that far up. Picking a unit opens the peek, so the map above it still takes tap-to-move; map picks for an action close it and restore it after. Tap targets are at least 40 px.
 - **Read-only** (`NET.status.readOnly`, or no roster team): hide the order buttons and show "Spectating".
 
 ### 8.6 `90-boot.js` + `scripts/build.js` (TODO 7)
@@ -548,7 +555,7 @@ const BOOT = { async start(), wire() };   // the file ends with: BOOT.start();
 4. If online: `NET.connect` has already subscribed. Admins start `HOST.elect()`. The first projection or `dm/*` snapshot fires `HOOK.doc("view")`. If there's no `pub/view` yet and the viewer isn't an admin, show "Waiting for the GM to open the table".
 5. If offline (no `window.claude`, or `use("db")` resolved null): `await DATA.ensureMap("gorodok")`, then `NET.startLocal()`.
 6. `await DATA.ensureMap(S.game.map); MAP.sync(); UI.render()`.
-7. `window.addEventListener("pagehide",()=>S.isHost&&HOST.flush())`. `window.onerror` and `unhandledrejection` → `UI.toast`.
+7. `window.addEventListener("pagehide",()=>HOST.unload())`. `window.onerror` and `unhandledrejection` → `UI.toast`.
 
 ---
 
@@ -574,7 +581,7 @@ Read `game/state`, `tokens/*`, `dm/vault/hidden/*`, `players/*` and `rolls/*` (n
 - **teams[n]:** `{...team0(), f:fac(f), u, ctl, used:used||{}, start:{tickets, supply:supply??10, cp:cp??2}, epoch:1, wrecks:[]}`. v2 game states without `teams` (the older flat `tickets/supply/command`) map onto team 1, as v2's `mergeGame` did.
 - **obj:** from `raas`: `{type:"RAAS", layer, layerName, map, lane, chain, own, v, attacker:0, done:null}`. Layer ids carry over (`Gorodok_RAAS_v1` style); if the id isn't in `LAYERS[map]`, keep the obj anyway (`mainOf` returns null).
 - **Soldiers** (`pc`/`npc`): `team` `"blue"`→1, `"red"`→2, `"neutral"`/null→0; `role` `"at"`→`"lat"`. `maxHp=maxHpFor(u)`, `hp=round(hp/oldMax*maxHp)` (clamped, and 0 if dead). `ammo=newLoadout(role)`. Drop `dress`, `rb` and `mv`. Keep `stats, owner, sq, ft, tier, status, supp, cover, bleed, bleedLeft, bleeding, stabilized, setup, overwatch, used, deadRound, name`. `map=map||game.map`.
-- **Vehicles:** `vtype` mapping is `{truck:"truck",light:"light",boat:"tech",td:"td",apc:"apc",ifv:"ifv",tank:"mbt",heli:"heli",aheli:"aheli",spa:"spa"}`. Build them with `makeVehicle(team,vtype,{x,y},{id,name,tvalue:tickets})`, then `hp` from the HP ratio and `status`.
+- **Vehicles:** `vtype` mapping is `{truck:"truck",light:"light",boat:"tech",td:"td",apc:"apc",ifv:"ifv",tank:"mbt",heli:"heli",aheli:"aheli",spa:"spa"}`. Build them with `makeVehicle(team,vtype,{x,y},{id,name,tvalue:tickets})` (plus `pool`, `tvalue`, `respawnMin` from the unit pool when `name` is one of its vehicles), then `hp` from the HP ratio and `status`.
 - **Markers:** keep `mtype` (`obj,rally,fob,cache,mine`). `fob` gets `supply:0`, `mine` gets `spotted:{}`. Hidden-vault docs get `secret:true`.
 - **Roster:** `players/<uid>` `{team}` becomes `{team, pc:<id of the pc with owner===uid>||null, ts}`.
 - **Log:** v2 rolls become entries `{id:docId, ts, round:null, kind, actor, team:null, result, text, detail, notes, by}`.

@@ -1,6 +1,6 @@
 {
   "name": "squads-and-dragons",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Live multiplayer tabletop RPG for the game Squad, played on squadcalc.app maps and real RAAS layers.",
   "scripts": {
@@ -14,6 +14,6 @@
     "sim": "node scripts/simulate.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   }
 }
