@@ -528,7 +528,7 @@ const UI = {
 ```js
 const DATA = {
   async loadCore(),          // fetch data/layers/index.json → S.layerIndex; data/units.json → S.unitsData (toast on failure)
-  async ensureMap(mapId),    // once per map: LAYERS[mapId] (data/layers/<map>.json), terrain/<map>.bin → setTerrain(mapId,buf|null);
+  async ensureMap(mapId),    // once per map: LAYERS[mapId] (data/layers/<map>.json), terrain/<map>.txt (base64 of public/terrain/<map>.bin) → setTerrain(mapId,buf|null);
                              // then syncLayer(), refreshSmokes(), MAP.setMap(mapId), MAP.sync(). Concurrent calls share one promise.
 };
 const BOOT = { async start(), wire() };   // the file ends with: BOOT.start();

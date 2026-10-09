@@ -5,7 +5,8 @@
 const DATA = {
   core:null, maps:{}, busy:{}, want:null, bad:{}, RETRY:5000,
   async json(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+" "+r.status); return r.json(); },
-  async bin(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+" "+r.status); return r.arrayBuffer(); },
+  // Terrain ships as base64 text (artifacts don't serve raw binary); decoded back to the uint16 grid's bytes.
+  async b64(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+" "+r.status); const s=atob((await r.text()).trim()), u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u.buffer; },
   loadCore(){
     return this.core||(this.core=(async()=>{
       const [ix,un]=await Promise.allSettled([this.json("data/layers/index.json"),this.json("data/units.json")]);
@@ -19,7 +20,7 @@ const DATA = {
   // Fetches once per map (cached); a failed fetch leaves no layers / flat terrain and is retried on the next call.
   fetchMap(id){
     return this.maps[id]||(this.maps[id]=(async()=>{
-      const [ly,tr]=await Promise.allSettled([this.json(`data/layers/${id}.json`),this.bin(`terrain/${id}.bin`)]);
+      const [ly,tr]=await Promise.allSettled([this.json(`data/layers/${id}.json`),this.b64(`terrain/${id}.txt`)]);
       const out={layers:ly.status==="fulfilled"&&Array.isArray(ly.value)?ly.value:null,buf:tr.status==="fulfilled"?tr.value:null};
       if(!out.layers||!out.buf){ delete this.maps[id]; console.warn("map data",id,ly.reason||"",tr.reason||""); }
       if(!out.layers&&S.layerIndex?.[id]?.length) BOOT.say(`Couldn't load the layers for ${curMapMeta(id).name}. Retrying…`,"fail");

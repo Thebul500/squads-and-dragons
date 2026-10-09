@@ -55,7 +55,7 @@ The repo and the live game must not drift. Publish only from a committed, clean 
 2. **Publish** with `url` set to the live artifact (never create a new one), `file_path:"dist/artifact.html"` (the page body; the runtime adds the document skeleton. `dist/index.html` is the same page wrapped for local play), and the supporting files mapped from `dist/` at their published paths, which the page fetches relative to itself:
    - `maps/<id>.webp` → `dist/maps/<id>.webp` (25)
    - `data/units.json`, `data/layers/index.json`, `data/layers/<map>.json` → `dist/data/...`
-   - `terrain/<map>.bin` → `dist/terrain/<map>.bin`
+   - `terrain/<map>.bin` → `dist/terrain/<map>.txt` (base64; artifacts don't serve raw binary)
 
    That's about 78 files and 52 MB, inside one publish's limits (255 files, 64 MB). Passing `root:"dist"` with a `files` list of `maps/...`, `data/...` and `terrain/...` keeps the published paths equal to the dist paths. Don't pass `icon` on a redeploy.
 3. **Capabilities** must be exactly `CAPABILITIES` from `src/js/60-host.js` (db with the `DB_RULES` access rules, user, room, sample). Print it with `node -e 'console.log(JSON.stringify(require("./scripts/engine")({upTo:"60"}).CAPABILITIES))'`. Current value:

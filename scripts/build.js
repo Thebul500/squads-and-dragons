@@ -1,4 +1,4 @@
-// Builds dist/: concatenates src/js/*.js into the page, inlines Leaflet's CSS, stamps the git commit, copies public/.
+// Builds dist/: concatenates src/js/*.js into the page, inlines Leaflet's CSS, stamps the git commit, copies public/ (terrain .bin → base64 .txt).
 // dist/index.html is a full document for local play; dist/artifact.html is the body that gets published.
 const fs = require("fs");
 const path = require("path");
@@ -54,6 +54,13 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 fs.cpSync(path.join(root, "public"), dist, { recursive: true });
+// Artifacts don't serve raw binary files, so terrain grids ship as base64 text (terrain/<map>.txt).
+const terrainDir = path.join(dist, "terrain");
+for (const f of fs.readdirSync(terrainDir).filter(f => f.endsWith(".bin"))) {
+  const bin = path.join(terrainDir, f);
+  fs.writeFileSync(bin.replace(/\.bin$/, ".txt"), fs.readFileSync(bin).toString("base64"));
+  fs.rmSync(bin);
+}
 fs.writeFileSync(path.join(dist, "index.html"), html);
 fs.writeFileSync(path.join(dist, "artifact.html"), page);
 
