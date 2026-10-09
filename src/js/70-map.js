@@ -25,11 +25,11 @@ const MAP = (()=>{
 .m-hex small{display:block;font-family:var(--f-mono);font-size:9.5px;font-weight:600}
 .leaflet-container.m-cross{cursor:crosshair}
 @media (pointer:coarse){.m-confirm .btn{min-height:40px;min-width:76px}}
-@media (max-width:900px),(pointer:coarse){.m-confirm{top:auto;bottom:10px;width:calc(100% - 20px)}}
+@media (max-width:900px),(pointer:coarse){.m-confirm{top:auto;bottom:calc(10px + var(--over,0px));width:calc(100% - 20px)}}
 @media (prefers-reduced-motion:reduce){.tok.vs-critical{animation:none}}`;
   let lm=null, curId=null, overlay=null, sel=null, picking=null, prev=null, ruler=null, los=null, kpKey="";
-  let gridL, lblL, kpL, objL, auxL, ringL, ghostL, toolL, pickL, curL, fxL, confirmEl=null, readoutEl=null;
-  const marks=new Map(), aux=new Map(), dirty=new Set();
+  let gridL, lblL, kpL, objL, auxL, dcL, ringL, ghostL, toolL, pickL, curL, fxL, confirmEl=null, readoutEl=null;
+  const marks=new Map(), aux=new Map(), dirty=new Set(), off=new Map();
   let full=false, objDirty=false, raf=0, watchKey="", hover=null, hoverRaf=0;
   const wasIn=new Map();
   const COARSE = () => typeof matchMedia==="function"&&matchMedia("(pointer:coarse)").matches;
@@ -94,7 +94,7 @@ const MAP = (()=>{
     if(cur&&cur._k===a.k){ cur.setLatLng(ll(u.x,u.y)); cur.setRadius(a.r); return; }
     if(cur) cur.remove(); const c=L.circle(ll(u.x,u.y),{radius:a.r,...a.o}).addTo(auxL); c._k=a.k; aux.set(u.id,c);
   }
-  function dropMark(id){ const mk=marks.get(id); if(mk){ mk.remove(); marks.delete(id); } const a=aux.get(id); if(a){ a.remove(); aux.delete(id); } }
+  function dropMark(id){ off.delete(id); const mk=marks.get(id); if(mk){ mk.remove(); marks.delete(id); } const a=aux.get(id); if(a){ a.remove(); aux.delete(id); } }
   function render(u){
     if(!drawable(u)){ dropMark(u.id); return; }
     drawAux(u);
@@ -106,7 +106,7 @@ const MAP = (()=>{
       mk._id=u.id; mk._html=html; mk._big=big; marks.set(u.id,mk);
       mk.on("click",ev=>{ L.DomEvent.stopPropagation(ev); let cp=null; try{ cp=ev.originalEvent&&lm.mouseEventToContainerPoint(ev.originalEvent); }catch(e){} tokenClick(mk._id,cp); });
       mk.on("keypress",ev=>{ if(ev.originalEvent?.key==="Enter") tokenClick(mk._id); });
-      mk.on("dragstart",()=>{ const t=S.units.get(mk._id); if(!t) return; mk._drag=true; mk._from={x:t.x,y:t.y}; clearPreview(); });
+      mk.on("dragstart",()=>{ const t=S.units.get(mk._id); if(!t) return; mk._drag=true; mk._from={x:t.x,y:t.y}; off.delete(mk._id); place(mk); clearPreview(); });
       mk.on("drag",ev=>{ const t=S.units.get(mk._id); if(!t||!mk._from) return; const q=clampMove(t,mk._from,xy(ev.target.getLatLng())); drawGhost(ghostL,t,mk._from,q); });
       mk.on("dragend",ev=>{ mk._drag=false; ghostL.clearLayers(); const t=S.units.get(mk._id), from=mk._from; mk._from=null; if(!t||!from) return;
         const q=clampMove(t,from,xy(ev.target.getLatLng())); if(dist(from,q)<1){ render(t); return; } commit(t,q); });
@@ -115,7 +115,24 @@ const MAP = (()=>{
       if(!mk._drag&&(mk._html!==html||mk._big!==big)){ const [w,h]=size(u); mk.setIcon(L.divIcon({className:"tok-w"+(big?" big":""),html,iconSize:[w,h],iconAnchor:[w/2,h/2]})); mk._html=html; mk._big=big; }
       if(mk.dragging&&!mk._drag){ drag?mk.dragging.enable():mk.dragging.disable(); }
     }
-    mk.setZIndexOffset(sel===u.id?1000:u.kind==="marker"?-500:u.kind==="vehicle"?200:0);
+    mk.setZIndexOffset(sel===u.id?1000:u.kind==="marker"?-500:u.kind==="vehicle"?200:0); place(mk);
+  }
+  /* ---------- declutter: tokens closer on screen than a token's width fan out around their centre (display only) ---------- */
+  function place(mk){ const el=mk.getElement&&mk.getElement(), t=el&&el.firstElementChild; if(!t) return; const o=off.get(mk._id);
+    t.style.translate=o?`${o[0]}px ${o[1]}px`:""; }
+  function declutter(){
+    if(!lm||!curId||!lm._loaded) return; const D=COARSE()?46:36, pts=[]; // before setMap's fitBounds Leaflet can't project a point
+    for(const [id,mk] of marks){ const u=S.units.get(id); if(!u||u.kind==="marker"||u.kind==="cache"||mk._drag) continue; pts.push({id,mk,p:lm.latLngToContainerPoint(mk.getLatLng())}); }
+    const par=pts.map((_,i)=>i), f=i=>par[i]===i?i:(par[i]=f(par[i])), groups=new Map(), next=new Map();
+    for(let i=0;i<pts.length;i++) for(let j=i+1;j<pts.length;j++) if(pts[i].p.distanceTo(pts[j].p)<D) par[f(i)]=f(j);
+    pts.forEach((q,i)=>{ const r=f(i); if(!groups.has(r)) groups.set(r,[]); groups.get(r).push(q); });
+    for(const g of groups.values()){ if(g.length<2) continue; g.sort((a,b)=>a.id<b.id?-1:1);
+      const cx=g.reduce((a,q)=>a+q.p.x,0)/g.length, cy=g.reduce((a,q)=>a+q.p.y,0)/g.length;
+      g.forEach((q,i)=>{ const r=D*.72*Math.sqrt(i+.5), a=i*2.39996; next.set(q.id,[Math.round(cx+r*Math.cos(a)-q.p.x),Math.round(cy+r*Math.sin(a)-q.p.y)]); }); } // a sunflower spiral packs any count evenly
+    off.clear(); dcL.clearLayers();
+    for(const q of pts){ const o=next.get(q.id); if(o){ off.set(q.id,o); const t=lm.containerPointToLatLng(q.p.add(L.point(o[0],o[1])));
+      L.polyline([q.mk.getLatLng(),t],{color:"#fff",weight:1,opacity:.45,interactive:false}).addTo(dcL); L.circleMarker(q.mk.getLatLng(),{radius:2,weight:1,color:"#0b0f14",fillColor:"#fff",fillOpacity:.8,interactive:false}).addTo(dcL); }
+      place(q.mk); }
   }
   function renderId(id){ const u=S.units.get(id); if(u) render(u); else dropMark(id); }
   function fullSync(){
@@ -129,6 +146,7 @@ const MAP = (()=>{
     if(full||(dirty.size&&playerView())){ full=false; dirty.clear(); fullSync(); }
     else if(dirty.size){ const ids=[...dirty]; dirty.clear(); ids.forEach(renderId); }
     if(objDirty){ objDirty=false; drawObjectives(); }
+    declutter();
     if(prev){ const u=S.units.get(prev.id); if(!u||u.x!==prev.at.x||u.y!==prev.at.y||!canMove(u)) clearPreview(); }
     drawSel();
   }
@@ -226,7 +244,7 @@ const MAP = (()=>{
   /* ---------- clicks ---------- */
   // Stacked tokens: the nearest pickable unit within a token's width of the click
   function nearPick(c){ let best=null, bd=COARSE()?30:22;
-    for(const o of source()){ if(!drawable(o)||!safeFilter(o)) continue; const d=c.distanceTo(lm.latLngToContainerPoint(ll(o.x,o.y))); if(d<bd){ bd=d; best=o; } }
+    for(const o of source()){ if(!drawable(o)||!safeFilter(o)) continue; const k=off.get(o.id), d=c.distanceTo(lm.latLngToContainerPoint(ll(o.x,o.y)).add(L.point(k?k[0]:0,k?k[1]:0))); if(d<bd){ bd=d; best=o; } } // where the token is drawn
     return best&&S.units.get(best.id)||best; }
   function tokenClick(id,cp){
     const u=S.units.get(id); if(!u) return;
@@ -329,8 +347,8 @@ const MAP = (()=>{
       if(!document.getElementById("map-css")){ const st=document.createElement("style"); st.id="map-css"; st.textContent=MAP_CSS; document.head.appendChild(st); }
       lm=L.map(elId,{crs:L.CRS.Simple,minZoom:-4,maxZoom:3,zoomSnap:.25,zoomDelta:.5,attributionControl:false,zoomControl:true,doubleClickZoom:false,boxZoom:false});
       lm.zoomControl.setPosition("topright");
-      [gridL,lblL,kpL,objL,auxL,ringL,ghostL,pickL,toolL,curL,fxL]=Array.from({length:11},()=>L.layerGroup().addTo(lm));
-      lm.on("mousemove",mouseMove); lm.on("click",mapClick); lm.on("zoomend moveend",gridDetail);
+      [gridL,lblL,kpL,objL,auxL,dcL,ringL,ghostL,pickL,toolL,curL,fxL]=Array.from({length:12},()=>L.layerGroup().addTo(lm));
+      lm.on("mousemove",mouseMove); lm.on("click",mapClick); lm.on("zoomend moveend",gridDetail); lm.on("zoomend",schedule);
       lm.on("mouseout",()=>{ hover=null; if(readoutEl) readoutEl.textContent=`${COARSE()?"Tap":"Hover"} the map for a grid reference`; });
       lm.on("contextmenu",()=>cancelAll());
       readoutEl=document.getElementById("readout"); if(readoutEl&&COARSE()) readoutEl.textContent="Tap the map for a grid reference";
@@ -351,7 +369,7 @@ const MAP = (()=>{
       overlay.on("error",()=>toast("The map image didn't load. Reload the page to try again.","fail"));
       lm.setMaxBounds(L.latLngBounds(b).pad(.25)); lm.fitBounds(b);
       cancelAll(); toolL.clearLayers(); curL.clearLayers(); fxL.clearLayers();
-      for(const id of [...marks.keys()]) dropMark(id);
+      for(const id of [...marks.keys()]) dropMark(id); off.clear(); dcL.clearLayers();
       drawGrid(m); M.sync();
     },
     sync(){ full=true; objDirty=true; schedule(); },

@@ -154,7 +154,7 @@ table.t th{font-family:var(--f-display);letter-spacing:.06em;text-transform:uppe
 .toast{pointer-events:auto;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:4px;padding:8px 12px;box-shadow:0 6px 20px #000a;font-size:13px;line-height:1.4;animation:tin .18s ease-out}
 .toast.fail{border-left-color:var(--bad)} .toast.win{border-left-color:var(--ok)}
 @keyframes tin{from{transform:translateY(-6px);opacity:0}}
-.panel-toggle{display:none}
+.panel-toggle,.panel-close{display:none}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
 .acts .btn.free{border-style:dashed}
 .why{font-size:11.5px;color:var(--dim);line-height:1.4}
@@ -201,8 +201,14 @@ table.t th{font-family:var(--f-display);letter-spacing:.06em;text-transform:uppe
   .panel-toggle::before{content:"";position:absolute;left:50%;transform:translate(-50%,-4px);width:36px;height:3px;border-radius:2px;background:var(--line)}
   .panel{position:relative;min-height:0;overflow:hidden}
   .panel .pane{display:none}
+  /* the sheet is a bottom drawer: --over is how far it covers the map, and the map's overlays sit above it */
+  #app{--over:0px} #app.sheet-peek{--over:min(34dvh,300px)} #app.sheet-full{--over:min(74dvh,640px)}
   .panel.open{position:absolute;left:0;right:0;bottom:0;overflow:visible}
-  .panel.open .pane{display:flex;flex:none;height:min(62dvh,600px)}
+  .panel.open .pane{display:flex;flex:none;box-sizing:border-box;height:var(--over);transition:height .18s ease-out}
+  .panel.open .panel-toggle{padding-right:56px}
+  .panel.open .panel-close{display:grid;place-items:center;position:absolute;top:0;right:0;width:48px;height:44px;border:0;background:transparent;color:var(--dim);font-size:24px;line-height:1}
+  .panel-toggle{touch-action:none}
+  #app.sheet-full .hud{display:none}
   .tabs{overflow-x:auto}
   .tabs button{min-height:44px;padding:8px 6px;font-size:13px}
   .btn,.btn.sm{min-height:40px}
@@ -214,13 +220,14 @@ table.t th{font-family:var(--f-display);letter-spacing:.06em;text-transform:uppe
   .stats{grid-template-columns:repeat(3,1fr)}
   .dice{grid-template-columns:repeat(4,1fr)}
   .dice button{min-height:44px}
-  .hud{left:8px;bottom:8px;max-width:calc(100% - 16px)}
+  .hud{left:8px;bottom:calc(8px + var(--over));max-width:calc(100% - 16px)}
   .phase i:not(.on){display:none}
-  .turnbox{top:8px;left:8px;right:auto;bottom:auto;align-items:flex-start;padding:6px 8px;max-width:min(240px,calc(100% - 16px))}
+  .turnbox{top:8px;left:8px;right:auto;bottom:auto;align-items:flex-start;padding:6px 8px;max-width:min(330px,calc(100% - 64px))}
+  .turnbox .btn{min-height:36px;padding:4px 10px}
   .turnbox .who{font-size:13.5px}
-  .banner{top:auto;bottom:118px;max-width:calc(100% - 16px)}
+  .banner{top:auto;bottom:calc(118px + var(--over));max-width:calc(100% - 16px)}
   /* toasts clear the move-confirm bar, and taps go through them to the Move, Cancel and pick-prompt buttons */
-  .toasts{top:auto;bottom:164px;right:8px;width:calc(100% - 16px)}
+  .toasts{top:auto;bottom:calc(164px + var(--over));right:8px;width:calc(100% - 16px)}
   .toast{pointer-events:none}
   .joins{grid-template-columns:1fr}
   .modal{padding:8px;align-items:end}
@@ -238,7 +245,7 @@ table.t th{font-family:var(--f-display);letter-spacing:.06em;text-transform:uppe
   .bar .chip{padding:3px 6px}
   #enlistBtn{padding-left:10px;padding-right:10px}
 }
-@media (prefers-reduced-motion:reduce){.tok.downed,.ping,.toast{animation:none}}
+@media (prefers-reduced-motion:reduce){.tok.downed,.ping,.toast{animation:none}.panel.open .pane{transition:none}}
 </style>
 
 <div id="app">
@@ -272,6 +279,7 @@ table.t th{font-family:var(--f-display);letter-spacing:.06em;text-transform:uppe
   </main>
   <aside class="panel">
     <button class="panel-toggle" id="panelToggle" aria-expanded="false" aria-controls="pane"><span>Sheet</span><b>Show ▴</b></button>
+    <button class="panel-close" id="panelClose" aria-label="Close the sheet">×</button>
     <nav class="tabs" role="tablist">
       <button data-tab="sheet" class="on">Sheet</button>
       <button data-tab="teams">Teams</button>

@@ -3,6 +3,7 @@
  */
 const UI = (() => {
   const SKIP = new Set(["cover","phase","join","enlist","deploy","roll","editpc","check"]);
+  const STATIC_TABS = ["codex","rules"];
   const TABS = {sheet:"Sheet",teams:"Teams",log:"Log",gm:"GM",codex:"Codex",rules:"Rules"};
   const AIR = /F\/A|Hornet|Apache|Cobra|helicopter|Su-|J-|jet|gun run|rocket strike|Typhoon|Harrier|A-10/i;
   const MISSION_FOR = {RAAS:"Advance and Secure",AAS:"Advance and Secure",Invasion:"Invasion",Destruction:"Insurgency",TC:"Skirmish",free:"Skirmish"};
@@ -14,10 +15,14 @@ const UI = (() => {
   const call = (f,dflt) => { try{ return f(); }catch(e){ return dflt; } };
   const AI_SKIP_MS = 5000;
   const USIZE = {LO:"large, attack",LD:"large, defense",MO:"medium, attack",MD:"medium, defense",S:"small"};
+  // add: Squad vs AI difficulty sets the AI's squads from yours. Easy and Hard move its tier one step; past the end of the tier list they move the squad count.
+  const DIFF = {easy:["Easy","The AI fields as many squads as you, one tier lower."],normal:["Normal","The AI fields as many squads as you, at your tier."],hard:["Hard","The AI fields as many squads as you, one tier higher."]};
+  const aiForces = w => { const K=Object.keys(TIERS), d=w.diff==="easy"?-1:w.diff==="hard"?1:0, j=Math.max(0,K.indexOf(w.tier1))+d, n=Math.max(1,w.sq1);
+    return j<0?[Math.max(1,n-1),K[0]]:j>=K.length?[Math.min(5,n+1),K[K.length-1]]:[n,K[j]]; };
   const uName = (k,u) => `${u.t} · ${u.n}${USIZE[String(k).split("_")[1]]?` (${USIZE[String(k).split("_")[1]]})`:""}`;
 
   const U = {
-    sel:null, tab:"sheet", playerView:false, open:false,
+    sel:null, tab:"sheet", playerView:false, open:false, drawer:"closed",
     prof:{}, _parts:new Set(), _raf:0, _stale:false, _prompt:null, _sel:false, _resolve:null, _t0:0,
     introDone:false, pendingPC:false, narration:"", gmType:"", lay:{}, wiz:null, busy:false,
 
@@ -30,6 +35,8 @@ const UI = (() => {
     tc(n){ return !n?"neutral":n===this.viewTeam()?"blue":"red"; },
     pc(){ if(!S.me.id) return null; for(const u of S.units.values()) if(u.kind==="pc"&&u.owner===S.me.id) return u; return null; },
     cur(){ return (this.sel&&S.units.get(this.sel))||null; },
+    // Player view on the host's or a GM's screen (solo play): the Teams and Log tabs show what that side's players get, not the truth.
+    pview(){ return this.playerView&&(S.isHost||S.me.isDM)&&typeof HOST!=="undefined"?call(()=>HOST._teamView(this.team()),null):null; },
     net(){ return (typeof NET!=="undefined"&&NET.status)||{}; },
     spectating(){ return !S.me.isDM&&(!!this.net().readOnly||!this.team()); },
     undoTop(){ return S.isHost?W.stack[W.stack.length-1]||null:S.undoTop||null; },
@@ -42,8 +49,14 @@ const UI = (() => {
     /* ---------- setup ---------- */
     init(){
       const $=s=>this.$(s);
-      document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{ this.tab=b.dataset.tab; if(this.phone()) this.setOpen(true); this.render(); });
-      $("#panelToggle").onclick=()=>this.setOpen(!this.open);
+      document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{ this.tab=b.dataset.tab; if(this.phone()&&!this.open) this.setDrawer(this.tab==="sheet"?"peek":"full"); this.render(); });
+      // Phone sheet: a bottom drawer, closed / peek (the map above stays live for tap-to-move) / full. Tap or swipe the handle.
+      const tg=$("#panelToggle"); let y0=null, swiped=false;
+      tg.onclick=()=>{ if(swiped){ swiped=false; return; } this.setDrawer(this.drawer==="peek"?"full":"peek"); };
+      tg.addEventListener("pointerdown",e=>{ y0=e.clientY; swiped=false; });
+      tg.addEventListener("pointerup",e=>{ if(y0==null) return; const dy=e.clientY-y0; y0=null; if(Math.abs(dy)<30) return; swiped=true;
+        const k=["closed","peek","full"], i=k.indexOf(this.drawer); this.setDrawer(k[clamp(i+(dy<0?1:-1),0,2)]); });
+      $("#panelClose").onclick=()=>this.setDrawer("closed");
       $("#helpBtn").onclick=()=>this.howTo();
       $("#enlistBtn").onclick=()=>{ const p=this.pc(); if(p) this.acts.mine.call(this); else if(!this.team()&&!S.me.isDM) this.lobby(); else this.openEnlist(); };
       document.addEventListener("click",e=>{ const b=e.target.closest("[data-act]"); if(!b||b.disabled||!b.closest("#app,#modal")) return; const f=this.acts[b.dataset.act]; if(f){ e.preventDefault(); Promise.resolve(f.call(this,b)).catch(err=>{ console.error(err); this.toast(err?.message||String(err),"fail"); }); } });
@@ -51,11 +64,11 @@ const UI = (() => {
       document.addEventListener("focusout",()=>setTimeout(()=>{ if(this._stale) this.panel(); },0));
       $("#modal").addEventListener("click",e=>{ if(e.target.id==="modal") this.close(); });
       document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("#modal").hidden){ e.preventDefault(); this.close(); } });
-      MAP.onSelect=id=>this.select(id,{map:true});
+      MAP.onSelect=id=>this.select(id);
       MAP.onMove=(u,p)=>this.order("move",u,{x:Math.round(p.x),y:Math.round(p.y)});
       MAP.canMove=u=>!!u&&!this.spectating()&&call(()=>!ORD.can("move",u,this.ctx(),{x:u.x,y:u.y}),false);
       MAP.onPrompt=t=>{ this._prompt=t||null; this.banner(); };
-      MAP.onPingSend=p=>call(()=>NET.ping(p));
+      MAP.onPingSend=p=>{ if(call(()=>NET.ping(p))===false) this.toast("Pings are off under fog of war: every screen in the room could read them."); };
       setInterval(()=>{ this.timer(); this.intro(); },1000);
     },
     render(){ if(typeof document==="undefined") return; this.header(); this.phaseStrip(); this.turnbox(); this.timer(); this.banner(); this.panel(); this.toggle(); this.intro(); },
@@ -66,9 +79,9 @@ const UI = (() => {
         this.header(); this.phaseStrip(); this.turnbox(); this.timer(); this.banner(); this.toggle();
         if(!logOnly||this.tab==="log") this.panel(); this.intro(); };
       this._raf=requestAnimationFrame(go); this._to=setTimeout(go,120); },
-    // A tap on the map keeps the phone sheet closed so the next tap can move the unit; picks from the panel open it.
-    select(id,{map=false}={}){ if(this._sel) return; this._sel=true;
-      try{ this.sel=id||null; call(()=>MAP.select(this.sel)); if(id){ this.tab="sheet"; if(this.phone()&&!map) this.setOpen(true); } this.render(); } finally{ this._sel=false; } },
+    // On a phone a pick opens the sheet only to its peek height, so the map above it still takes the tap that moves the unit.
+    select(id){ if(this._sel) return; this._sel=true;
+      try{ this.sel=id||null; call(()=>MAP.select(this.sel)); if(id){ this.tab="sheet"; if(this.phone()) this.setDrawer("peek"); } this.render(); } finally{ this._sel=false; } },
     async order(type,actor,params={}){
       const id=actor&&typeof actor==="object"?actor.id:(actor??null); let r;
       try{ r=await NET.submit({type,actor:id,params}); }catch(e){ r={ok:false,msg:e?.message||String(e)}; }
@@ -91,7 +104,8 @@ const UI = (() => {
     nameOf(uid){ if(!uid) return "—"; if(uid===S.me.id||uid==="local") return "You"; return this.prof[uid]?.name||"Player"; },
     fillNames(root){ const els=[...root.querySelectorAll("[data-uid]")]; const miss=[...new Set(els.map(e=>e.dataset.uid))].filter(id=>!(id in this.prof)); if(miss.length) this.loadNames(miss);
       els.forEach(e=>e.textContent=(e.dataset.pre||"")+this.nameOf(e.dataset.uid)+(e.dataset.post||"")); },
-    setOpen(v){ if(this.open===v) return; this.open=v; this.toggle(); setTimeout(()=>window.dispatchEvent(new Event("resize")),60); },
+    setOpen(v){ this.setDrawer(v?(this.drawer==="closed"?"peek":this.drawer):"closed"); },
+    setDrawer(d){ if(this.drawer===d) return; this.drawer=d; this.open=d!=="closed"; this.toggle(); setTimeout(()=>window.dispatchEvent(new Event("resize")),60); },
 
     /* ---------- header, phase strip, turn box, timer, banner ---------- */
     header(){ const $=s=>this.$(s), g=S.game, st=this.net();
@@ -111,10 +125,11 @@ const UI = (() => {
       document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===this.tab));
     },
     phaseStrip(){ const el=this.$("#phase"); if(!el) return;
-      el.innerHTML=`<span class="chip">Round <b>${S.turn.round}</b></span>${S.game.freeMove?`<span class="chip warn">Free move</span>`:""}`+PHASES.map((p,i)=>`<i class="${i===S.turn.phase?"on":""}" title="${esc(p[1])}">${p[2]?`T${p[2]} `:""}${esc(p[0])}</i>`).join(""); },
-    turnbox(){ const el=this.$("#turnbox"); if(!el) return; const p=PHASES[S.turn.phase]||PHASES[0], pt=p[2], ctl=pt?this.T(pt).ctl:null, me=this.team();
+      el.innerHTML=`<span class="chip">Round <b>${S.turn.round}</b></span>${S.game.freeMove?`<span class="chip warn">Free move</span>`:""}`+PHASES.map((p,i)=>`<i class="${i===S.turn.phase?"on":""}" title="${esc(p[1])}">${phaseTeamAt(i)?`T${phaseTeamAt(i)} `:""}${esc(p[0])}</i>`).join(""); },
+    turnbox(){ const el=this.$("#turnbox"); if(!el) return; const p=PHASES[S.turn.phase]||PHASES[0], pt=phaseTeam(), ctl=pt?this.T(pt).ctl:null, me=this.team();
       if(S.game.over){ const o=S.game.over; el.innerHTML=`<div class="who">Game over</div><div class="small muted">${esc(o.team?teamTag(o.team)+" wins":"Draw")} · round ${o.round??S.turn.round}</div>${S.me.isDM?`<div class="row"><button class="btn pri" data-act="newGame">New game</button></div>`:""}`; return; }
       let state=pt?(ctl==="ai"?"AI is playing…":ctl==="gm"?"Game Master's turn":pt===me?"Your team's turn":me?"Enemy players' turn":"Players' turn"):(S.turn.phase===5?"Bleeding, suppression decay, capture":"Squad Leaders declare intent");
+      if(!pt&&call(()=>HOST.autoPhase(),false)) state+=" · moves on by itself";
       if(this.spectating()) state+=" · Spectating";
       const held=call(()=>ORD.held(),false); if(held) state+=" · Paused after a GM undo";
       let can=!this.spectating()&&call(()=>ORD.canAdvance(this.ctx()),false); const ai=ctl==="ai"&&can;
@@ -133,7 +148,8 @@ const UI = (() => {
       if(this._prompt) b.innerHTML=`${esc(t.replace(/\s*\(Esc to cancel\)$/,"").trim())} <button class="btn sm" data-act="cancelPick">Cancel</button>`; else b.textContent=t.trim(); },
     toggle(){ const b=this.$("#panelToggle"); if(!b) return; const u=this.cur()||this.pc();
       b.setAttribute("aria-expanded",String(this.open)); b.querySelector("span").textContent=TABS[this.tab]+(this.tab==="sheet"&&u?" · "+label(u):"");
-      b.querySelector("b").textContent=this.open?"Hide ▾":"Show ▴"; this.$(".panel").classList.toggle("open",this.open); },
+      b.querySelector("b").textContent=this.drawer==="full"?"Less ▾":this.open?"More ▴":"Show ▴"; const P=this.$(".panel"), A=this.$("#app");
+      P.classList.toggle("open",this.open); P.classList.toggle("full",this.drawer==="full"); A.classList.toggle("sheet-peek",this.drawer==="peek"); A.classList.toggle("sheet-full",this.drawer==="full"); },
     intro(){ if(this.introDone) return; const st=this.net(); if(!S.local&&st.connecting) return;
       if(!this._t0) this._t0=Date.now();
       const ready=S.local||S.isHost||!st.online||st.lastView||Date.now()-this._t0>6000; if(!ready) return;
@@ -144,9 +160,10 @@ const UI = (() => {
     panel(){ const pane=this.$("#pane"); if(!pane) return; const ae=document.activeElement;
       if(pane.contains(ae)&&/^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName)&&!/^(checkbox|radio)$/.test(ae.type)){ this._stale=true; return; }
       this._stale=false; if(this.sel&&!S.units.has(this.sel)) this.sel=null; if(this.tab==="gm"&&!S.me.isDM) this.tab="sheet";
+      let html; try{ html=this.views[this.tab].call(this); }catch(e){ console.error(e); html=`<p class="err">This panel couldn't draw: ${esc(e.message)}</p>`; }
+      const key=STATIC_TABS.includes(this.tab)?this.tab+":"+html:null; if(key&&key===this._shown) return; this._shown=key; // Codex and Rules redraw only when their text changes
       const scroll=pane.scrollTop, open=[...pane.querySelectorAll("details[open]")].map(x=>x.dataset.k), keep={};
       pane.querySelectorAll("[data-keep]").forEach(el=>{ if(el.id) keep[el.id]=el.type==="checkbox"?el.checked:el.value; });
-      let html; try{ html=this.views[this.tab].call(this); }catch(e){ console.error(e); html=`<p class="err">This panel couldn't draw: ${esc(e.message)}</p>`; }
       pane.innerHTML=html;
       open.forEach(k=>{ const el=pane.querySelector(`details[data-k="${CSS.escape(k||"")}"]`); if(el) el.open=true; });
       for(const id in keep){ const el=pane.querySelector("#"+CSS.escape(id)); if(!el) continue; if(el.type==="checkbox") el.checked=keep[id]; else if(el.tagName!=="SELECT"||[...el.options].some(o=>o.value===keep[id])) el.value=keep[id]; }
@@ -270,7 +287,7 @@ const UI = (() => {
         h+=`<p class="small">Phase <b>${(O.phase??0)+1}</b> of ${O.phases?.length||"?"} · Attacker ${esc(teamTag(O.attacker))}${S.me.isDM||this.team()===O.defender?` · ${left} cache${left===1?"":"s"} left`:""}</p><p class="small muted">Caches take damage only from explosives and C4. Destroy every cache in a phase to open the next.</p>`; }
       return h+`</div>`; },
     squadRoster(n){
-      const sol=[...S.units.values()].filter(t=>isSoldier(t)&&t.team===n);
+      const sol=(this.pview()?.units||[...S.units.values()]).filter(t=>isSoldier(t)&&t.team===n);
       const sqs=[...new Set(sol.map(t=>t.sq||0))].sort((a,b)=>a-b); if(!sqs.length) return `<p class="small muted">No soldiers ${this.team()&&n!==this.team()&&S.game.fog?"spotted":"yet"}.</p>`;
       const mine=this.pc();
       return sqs.map(sq=>{ const mm=sol.filter(t=>(t.sq||0)===sq);
@@ -298,7 +315,7 @@ const UI = (() => {
 
     /* ---------- log ---------- */
     logHtml(){ const u=this.cur(); const as=u&&this.ctl(u)?u:null; const ro=this.spectating();
-      const rows=(S.log||[]).slice(0,150);
+      const rows=(this.pview()?.log||S.log||[]).slice(0,150);
       return `${ro?"":`<div class="sec"><h3>Dice tray${as?` · as ${esc(label(as))}`:""}</h3><div class="dice">${[4,6,8,10,12,20,100].map(n=>`<button data-act="die" data-v="${n}">d${n}</button>`).join("")}<button data-act="die" data-v="2d20">2d20</button></div>
         <div class="grid2"><label class="f">Dice<input type="number" id="dN" data-keep min="1" max="20" value="1"></label><label class="f">Modifier<input type="number" id="dMod" data-keep min="-99" max="99" value="0"></label></div>
         <input type="text" id="dLbl" data-keep maxlength="60" placeholder="What's this roll for? (optional)"></div>`}
@@ -324,7 +341,7 @@ const UI = (() => {
         <div class="row"><label class="small"><input type="checkbox" id="gmLFac" data-keep checked> Use the layer's factions</label><span class="spacer"></span><button class="btn pri" data-act="applyLayer">${call(()=>objOn(),false)?"Re-roll layer":"Start layer"}</button>${call(()=>objOn(),false)?`<button class="btn sm" data-act="freePlay">Free play</button>`:""}</div>
         <p class="small muted">Starting a layer resets the round, places the flags and${g.ticketScale==="layer"?" sets both teams' tickets from the layer":" keeps the sheet's ticket costs"}.</p>`:`<p class="small muted">${S.layerIndex?"This map has no layers (training range). Free play only.":"Loading layer list…"}</p>`}
         <div class="row"><button class="btn sm" data-act="gmSimple" data-v="gm.toMain">Squads to their mains</button></div></div>
-      <div class="sec"><h3>Rules dials</h3><div class="row">${chk("fog","Fog of war")}${chk("freeMove","Free movement")}${chk("npcRespawn","NPCs respawn")}</div>
+      <div class="sec"><h3>Rules dials</h3><div class="row">${chk("fog","Fog of war")}${chk("freeMove","Free movement")}${chk("npcRespawn","NPCs respawn")}${chk("autoPhase","Auto-advance empty phases")}</div>
         <div class="grid2">${num("turnSeconds","Turn timer (s, 0 = off)",0,3600,15)}${num("minutesPerRound","Minutes per round",1,10)}${num("suppDecay","Suppression decay",0,5)}${num("flagTickets","Tickets per lost flag",0,100)}
         <label class="f">Vehicle ticket cost<select data-g="ticketScale">${opts([["layer","Squad's real costs (layer)"],["sheet","Sheet's tabletop costs"]],g.ticketScale)}</select></label></div></div>
       ${[1,2].map(n=>{ const T=this.T(n); const units=Object.entries(S.unitsData||{}).filter(([,u])=>u.f===fac(T.f));
@@ -351,7 +368,7 @@ const UI = (() => {
       <div class="sec"><h3>Random event (d6)</h3>${(g.events||EVENTS).map((e,i)=>`<div class="row"><b class="mono">${i+1}</b><input type="text" data-ev="${i}" value="${esc(e)}" maxlength="80" style="flex:1;width:auto"></div>`).join("")}<div class="row"><button class="btn" data-act="gmSimple" data-v="gm.event">Roll event</button><button class="btn sm" data-act="saveEvents">Save table</button></div></div>
       ${call(()=>NET.sample,null)?`<div class="sec"><h3>Narrator</h3><p class="small muted">Turns the last few log entries into radio chatter.</p><div class="row"><button class="btn" data-act="narrate">Narrate the action</button>${this.narration?`<button class="btn sm pri" data-act="postNarration">Post to log</button><button class="btn sm" data-act="dropNarration">Discard</button>`:""}</div>${this.narration?`<div class="card"><p style="white-space:pre-wrap">${esc(this.narration)}</p></div>`:""}</div>`:""}
       <div class="sec"><h3>Housekeeping</h3>
-        <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:6px">Round<input type="number" id="gmRound" data-keep min="1" max="999" value="${S.turn.round}" style="width:5em"></label><select id="gmPhase" data-keep style="width:auto">${opts(PHASES.map((p,i)=>[i,`${p[2]?`T${p[2]} `:""}${p[0]}`]),S.turn.phase)}</select><button class="btn sm" data-act="gmTurn">Set turn</button></div>
+        <div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:6px">Round<input type="number" id="gmRound" data-keep min="1" max="999" value="${S.turn.round}" style="width:5em"></label><select id="gmPhase" data-keep style="width:auto">${opts(PHASES.map((p,i)=>[i,`${phaseTeamAt(i)?`T${phaseTeamAt(i)} `:""}${p[0]}`]),S.turn.phase)}</select><button class="btn sm" data-act="gmTurn">Set turn</button></div>
         <div class="row"><button class="btn sm" data-act="gmUndo" ${!undo?"disabled":""} title="${esc(undo?"Undo: "+undo:"Undo the last order")}">Undo${undo?`: ${esc(undo.slice(0,28))}`:""}</button><button class="btn sm" data-act="gmSimple" data-v="gm.scene">New scene</button><button class="btn sm" data-act="gmSimple" data-v="gm.clearDead">Remove the dead</button><button class="btn sm bad" data-act="gmConfirm" data-v="gm.clearLog">Clear log</button></div>
         <div class="row">${!S.local?`<button class="btn sm bad" data-act="gmConfirm" data-v="gm.purgeV2">Delete old v2 data</button>`:""}<button class="btn sm bad" data-act="clearBoard">Clear the board</button></div>
         <p class="small muted">${typeof BUILD_INFO!=="undefined"?`Build ${esc(BUILD_INFO.commit)}${BUILD_INFO.dirty?"+":""} · `:""}Scene ${g.scene??1}</p></div>`; },
@@ -386,7 +403,7 @@ const UI = (() => {
       <h3>Stats</h3>${tbl(["Stat","Name","Used for"],STATS)}<p class="small">Assign the array ${ARRAY.join(", ")}. Max HP = Grit, between 8 and 14. NPCs use their kit's recommended stats plus the tier bonus.</p>
       <h3>Attacking</h3><p class="small">Attack = d20 + MRK vs the target's <b>Defense</b> = 10 + MOB modifier + ${INF_ARMOR} body armor + cover (light +2, hard +4). Each weapon lists its range in zones (1 zone = ${ZONE} m); you may shoot up to double range at disadvantage. Vehicles use their own Defense; armor is subtracted from damage (anti-armor weapons ignore 2, mines and C4 ignore it all, flank or rear hits −2).</p>
       <h3>Advantage and disadvantage</h3>${tbl(["Advantage","Disadvantage"],[["Flanking: a teammate sees the target from 90°+ away","Target in hard cover (not vs arcing or Called Shots)"],["Spotter call-out on the target this round","Beyond listed range, or no line of sight"],["Commander call (vehicle)","Suppressed, or wounded (Mobility checks)"],["Eyes in the Sky (transport heli within 300 m)","Marksman within 3 zones; MBT vs infantry without a call-out"],["Insurgent ambush: first strike","Evasive light vehicle"]])}<p class="small muted">They don't stack; one of each cancels out.</p>
-      <h3>Turn order</h3>${tbl(["#","Phase","What happens"],PHASES.map((p,i)=>[i+1,(p[2]?`Team ${p[2]} `:"")+p[0],p[1]]))}<p class="small">Soldiers move ${m(MOVE_ZONES)} per Movement phase; vehicles by speed (halved when damaged). Moving more than 1 zone drops cover, bipods and overwatch. Each unit gets <b>one action</b> per Action phase. Overwatch fires at the first enemy that moves into the watcher's range and sight.${g.turnSeconds?` The GM set a ${g.turnSeconds}-second turn timer.`:""}</p>
+      <h3>Turn order</h3>${tbl(["#","Phase","What happens"],PHASES.map((p,i)=>[i+1,(p[2]?`${p[2]===1?"First":"Second"} team's `:"")+p[0],p[1]]))}<p class="small">Initiative alternates: Team 1 goes first in odd rounds, Team 2 in even rounds. Soldiers move ${m(MOVE_ZONES)} per Movement phase; vehicles by speed (halved when damaged). Moving more than 1 zone drops cover, bipods and overwatch. Each unit gets <b>one action</b> per Action phase. Overwatch fires at the first enemy that moves into the watcher's range and sight.${g.turnSeconds?` The GM set a ${g.turnSeconds}-second turn timer.`:""}</p>
       <h3>Suppression</h3><p class="small">You are suppressed when Suppression exceeds your Grit modifier: disadvantage on every roll. Each attack adds points up to its class cap; misses still suppress. Explosions suppress both teams. Recover in cover with an action. It decays by ${g.suppDecay} each Cleanup.</p>${tbl(["Class","Points","Cap","Spread","Squad Wiki"],Object.values(SUPP).map(s=>[s.n,s.pts,s.cap,s.r?`${s.r} m`:"target only",s.src]))}
       <h3>Health</h3>${tbl(["State","Rule"],[["Bleeding","A hit for over 10% of max HP that leaves you below 75% starts bleeding: −1 HP each Cleanup until bandaged."],["Wounded","At half HP or less: disadvantage on Mobility."],["Downed","At 0 HP: a 3-round bleed-out clock (it doesn't reset until you respawn). Damage past −half max HP kills outright."],["Bandage","Heals 1d4 and stops bleeding, or stabilizes a downed soldier. Medics: automatic. Others: DC 15 Craft (DC 20 suppressed)."],["Revive","Medic only, one action: back to 1 HP."],["Medkit","Medic only: 2d6, once per target per scene, after bleeding stops."],["Dead","−1 ticket. Respawn 2 rounds later at a main, HAB or your squad's Rally for −1 ticket."]])}
       <h3>Vehicles</h3>${tbl(["State","Hull","Effect"],VSTATES.map(([n,f,t])=>[n,`≤ ${Math.round(f*100)}%`,t]))}<p class="small">Armored vehicles need Crewmen to drive and gun; helicopters need a Pilot. Passengers in closed vehicles have hard cover but can't fire. A destroyed vehicle costs its tickets and returns to the pool after its respawn time (${g.minutesPerRound||2} minutes per round).</p>
@@ -476,9 +493,10 @@ const UI = (() => {
       const g=S.game, O=S.obj; const idx=S.layerIndex?.[g.map]||[];
       this.wiz={mode:g.mode||"ai",map:g.map,type:O.type&&O.type!=="free"?O.type:(idx.find(l=>l[2]==="RAAS")?"RAAS":idx[0]?.[2]||"free"),layer:O.layer||"",lane:"",factions:true,
         f1:fac(this.T(1).f),u1:this.T(1).u,f2:fac(this.T(2).f),u2:this.T(2).u,fog:!!g.fog,turnSeconds:g.turnSeconds||0,freeMove:!!g.freeMove,npcRespawn:g.npcRespawn!==false,ticketScale:g.ticketScale||"layer",
-        clear:"all",clearLog:true,front:true,tickets:"table",sq1:g.mode==="ai"?1:0,sq2:g.mode==="pvp"?0:g.mode==="gm"?1:2,tier1:"vet",tier2:"vet",me:S.me.isDM&&g.mode==="gm"?0:(this.team()||1),enlist:true,briefing:"",step:0};
-      this.drawWiz(); },
-    async drawWiz(){ const w=this.wiz; if(!w) return; const L=await this.layerData(w.map); if(this.wiz!==w) return;
+        clear:"all",clearLog:true,front:true,tickets:"table",autoPhase:g.autoPhase!==false,diff:"normal",sq1:g.mode==="ai"?1:0,sq2:g.mode==="pvp"?0:1,tier1:"vet",tier2:"vet",me:S.me.isDM&&g.mode==="gm"?0:(this.team()||1),enlist:true,briefing:"",step:0};
+      this.wizForces(); this.drawWiz(); },
+    wizForces(){ const w=this.wiz; if(w&&w.mode==="ai"&&DIFF[w.diff]) [w.sq2,w.tier2]=aiForces(w); },
+    async drawWiz(){ const w=this.wiz; if(!w) return; const L=await this.layerData(w.map); if(this.wiz!==w) return; if(w.mode==="ai"&&w.me===2) w.me=1; // the AI plays Team 2: Team 1's NPC squads need someone on Team 1
       const idx=S.layerIndex?.[w.map]||L.map(l=>[l.id,l.n,l.mode]); const types=[...new Set(idx.map(l=>l[2]))];
       if(w.type!=="free"&&!types.includes(w.type)) w.type=types.includes("RAAS")?"RAAS":types[0]||"free";
       const lays=idx.filter(l=>l[2]===w.type); if(w.type!=="free"&&!lays.some(l=>l[0]===w.layer)) w.layer=lays[0]?.[0]||"";
@@ -496,25 +514,29 @@ const UI = (() => {
           ${w.type!=="free"?`<div class="grid2"><label class="f">Layer<select data-w="layer">${opts(lays.map(l=>[l[0],l[1]]),w.layer)}</select></label>${LL?.lanes?.length?`<label class="f">Lane<select data-w="lane">${opts([["","Random lane"],...LL.lanes.map(l=>[l.n,l.n])],w.lane)}</select></label>`:"<span></span>"}</div>
           ${LL?`<p class="small muted">${LL.t?`Tickets ${LL.t[0]} vs ${LL.t[1]}`:""}${LL.chain?` · ${LL.chain.length} flags`:""}${LL.hexes?` · ${LL.hexes.length} hexes`:""}${LL.phases?` · ${LL.phases.length} cache phases`:""}${LL.lanes?` · ${LL.lanes.length} lanes`:""}</p>`:`<p class="small muted">${L.length?"":"Loading the layer…"}</p>`}`:`<p class="small muted">No flags: use the mission briefing and GM markers. Squads spawn on opposite sides of the map.</p>`}</div>
         <div class="sec"><h3><em>4</em>Factions</h3>${LL?`<label class="small"><input type="checkbox" data-w="factions" ${w.factions?"checked":""}> Use the layer's factions</label>`:""}<div class="grid2" style="grid-template-columns:1fr">${teamSel(1)}${teamSel(2)}</div><p class="small muted">Team 1: players. Team 2: ${ctl2}.</p></div>
-        <div class="sec"><h3><em>5</em>Forces</h3><div class="grid2">
+        <div class="sec"><h3><em>5</em>Forces</h3>${w.mode==="ai"?`<div class="seg">${[...Object.entries(DIFF),...(w.diff==="custom"?[["custom",["Custom",""]]]:[])].map(([k,[n,t]])=>`<label title="${esc(t)}"><input type="radio" name="wDiff" value="${k}" ${w.diff===k?"checked":""}> ${esc(n)}</label>`).join("")}</div>
+          <p class="small muted">${esc(DIFF[w.diff]?.[1]||"You set the AI's forces by hand.")} You: ${w.sq1} ${esc(TIERS[w.tier1]?.name||"")} squad${w.sq1===1?"":"s"}${w.enlist&&w.me===1?" and your soldier":""}. AI: ${w.sq2} ${esc(TIERS[w.tier2]?.name||"")} squad${w.sq2===1?"":"s"}.</p>`:""}<div class="grid2">
           <label class="f">Team 1 NPC squads (players command them)<input type="number" data-w="sq1" min="0" max="5" value="${w.sq1}"></label><label class="f">Tier<select data-w="tier1">${opts(Object.entries(TIERS).map(([k,t])=>[k,t.name]),w.tier1)}</select></label>
           <label class="f">Team 2 NPC squads (${ctl2})<input type="number" data-w="sq2" min="0" max="5" value="${w.sq2}"></label><label class="f">Tier<select data-w="tier2">${opts(Object.entries(TIERS).map(([k,t])=>[k,t.name]),w.tier2)}</select></label></div>
-          <div class="grid2"><label class="f">You play<select data-w="me">${opts([[1,"Team 1"],[2,"Team 2"],[0,"Neither (GM only)"]],w.me)}</select></label><label class="f">Board<select data-w="clear">${opts([["all","Clear everything"],["keep","Keep player soldiers (sent to main)"],["none","Keep every unit"]],w.clear)}</select></label></div>
+          <div class="grid2"><label class="f">You play<select data-w="me">${opts([[1,"Team 1"],...(w.mode==="ai"?[]:[[2,"Team 2"]]),[0,"Neither (GM only)"]],w.me)}</select></label><label class="f">Board<select data-w="clear">${opts([["all","Clear everything"],["keep","Keep player soldiers (sent to main)"],["none","Keep every unit"]],w.clear)}</select></label></div>
           <div class="row"><label class="small"><input type="checkbox" data-w="enlist" ${w.enlist?"checked":""}> Enlist my soldier after setup</label><label class="small"><input type="checkbox" data-w="clearLog" ${w.clearLog?"checked":""}> Clear the log</label></div></div>
-        <div class="sec"><h3><em>6</em>Options</h3><div class="row"><label class="small"><input type="checkbox" data-w="fog" ${w.fog?"checked":""}> Fog of war</label><label class="small"><input type="checkbox" data-w="npcRespawn" ${w.npcRespawn?"checked":""}> NPCs respawn</label><label class="small"><input type="checkbox" data-w="freeMove" ${w.freeMove?"checked":""}> Free movement (no turn order)</label>${LL?.chain||LL?.lanes||LL?.phases||LL?.hexes?`<label class="small" title="Lanes are kilometres long at 60 m per move. Each side holds the flags up to the middle one (Invasion: the first flag; Destruction: the first caches; Territory Control: its border hex nearest the open hexes), with a FOB and HAB, and forms up near it."><input type="checkbox" data-w="front" ${w.front?"checked":""}> Start at the front line</label>`:""}</div>
+        <div class="sec"><h3><em>6</em>Options</h3><div class="row"><label class="small"><input type="checkbox" data-w="fog" ${w.fog?"checked":""}> Fog of war</label><label class="small"><input type="checkbox" data-w="npcRespawn" ${w.npcRespawn?"checked":""}> NPCs respawn</label><label class="small"><input type="checkbox" data-w="freeMove" ${w.freeMove?"checked":""}> Free movement (no turn order)</label>${w.mode!=="pvp"?`<label class="small" title="Orders and Cleanup run on their own when no one has anything to do in them"><input type="checkbox" data-w="autoPhase" ${w.autoPhase?"checked":""}> Auto-advance empty phases</label>`:""}${LL?.chain||LL?.lanes||LL?.phases||LL?.hexes?`<label class="small" title="Lanes are kilometres long at 60 m per move. Each side holds the flags up to the middle one (Invasion: the first flag; Destruction: the first caches; Territory Control: its border hex nearest the open hexes), with a FOB and HAB, and forms up near it."><input type="checkbox" data-w="front" ${w.front?"checked":""}> Start at the front line</label>`:""}</div>
           <div class="grid2"><label class="f">Turn timer<select data-w="turnSeconds">${opts([[0,"Off"],[60,"1 minute"],[90,"90 seconds"],[120,"2 minutes"],[180,"3 minutes"],[300,"5 minutes"]],w.turnSeconds)}</select></label><label class="f">Vehicle ticket cost<select data-w="ticketScale">${opts([["layer","Squad's real costs"],["sheet","Sheet's tabletop costs"]],w.ticketScale)}</select></label>
           <label class="f" title="Layer tickets are sized for 50 a side. Table scale shrinks them to the larger side's soldiers.">Starting tickets<select data-w="tickets">${opts([["table","Table scale (fits the squads)"],["layer","The layer's tickets"]],w.tickets)}</select></label></div>
           <label class="f">Briefing (optional)<textarea data-w="briefing" maxlength="2000" placeholder="What's the mission? Everyone sees this in the lobby.">${esc(w.briefing)}</textarea></label></div>
         <div class="err" id="wErr"></div>
         <div class="row"><button class="btn pri" id="wGo" ${this.busy?"disabled":""}>${this.busy?"Setting up…":"Start the game"}</button><button class="btn" data-act="close">Cancel</button></div></div>`,false);
       const upd=(k,v,redraw)=>{ w[k]=v; if(redraw) this.drawWiz(); };
-      b.querySelectorAll("[name=wMode]").forEach(r=>r.onchange=()=>{ w.mode=r.value; w.sq1=w.mode==="ai"?1:0; w.sq2=w.mode==="pvp"?0:w.mode==="gm"?1:2; this.drawWiz(); });
+      b.querySelectorAll("[name=wMode]").forEach(r=>r.onchange=()=>{ w.mode=r.value; w.sq1=w.mode==="ai"?1:0; w.sq2=w.mode==="pvp"?0:1; w.tier2=w.tier1; if(w.mode==="ai"&&!DIFF[w.diff]) w.diff="normal"; this.wizForces(); this.drawWiz(); });
+      b.querySelectorAll("[name=wDiff]").forEach(r=>r.onchange=()=>{ w.diff=r.value; this.wizForces(); this.drawWiz(); });
       b.querySelectorAll("[name=wType]").forEach(r=>r.onchange=()=>upd("type",r.value,true));
       b.querySelectorAll("[data-w]").forEach(el=>el.onchange=()=>{ const k=el.dataset.w; let v=el.type==="checkbox"?el.checked:el.type==="number"?clamp(Math.round(+el.value||0),+el.min||0,+el.max||99):el.value;
         if(["turnSeconds","me"].includes(k)) v=+v;
         if(k==="map"){ w.layer=""; w.lane=""; } if(k==="layer") w.lane="";
         if(k==="f1"||k==="f2"){ const n=k[1]; const us=Object.entries(S.unitsData||{}).filter(([,u])=>u.f===v); w["u"+n]=(us.find(([,u])=>u.t==="Air Assault")||us[0]||[w["u"+n]])[0]; }
-        upd(k,v,["map","layer","factions","f1","f2"].includes(k)); });
+        if(w.mode==="ai"&&(k==="sq2"||k==="tier2")) w.diff="custom";
+        w[k]=v; if(w.mode==="ai"&&(k==="sq1"||k==="tier1")) this.wizForces();
+        if(["map","layer","factions","f1","f2"].includes(k)||w.mode==="ai"&&["sq1","tier1","sq2","tier2","enlist","me"].includes(k)) this.drawWiz(); });
       b.querySelector("[data-w=briefing]").oninput=e=>w.briefing=e.target.value;
       b.querySelector("#wGo").onclick=()=>this.startGame(w);
     },
@@ -526,7 +548,7 @@ const UI = (() => {
         if(w.clear!=="none") await this.clearUnits(w.clear==="keep");
         if(w.clearLog) await this.quiet("gm.clearLog",null,{});
         const mission=MISSION_FOR[w.type]||"Skirmish";
-        let r=await this.quiet("gm.game",null,{patch:{map:w.map,mode:w.mode,mission,briefing:w.briefing.trim(),fog:w.fog,freeMove:w.freeMove,npcRespawn:w.npcRespawn,turnSeconds:w.turnSeconds,ticketScale:w.ticketScale}});
+        let r=await this.quiet("gm.game",null,{patch:{map:w.map,mode:w.mode,mission,briefing:w.briefing.trim(),fog:w.fog,freeMove:w.freeMove,npcRespawn:w.npcRespawn,turnSeconds:w.turnSeconds,ticketScale:w.ticketScale,autoPhase:w.autoPhase}});
         if(!r.ok) return fail(r.msg||"The host refused the game settings.");
         if(!(LL&&w.factions)) for(const n of [1,2]) await this.quiet("gm.team",null,{team:n,patch:{f:w["f"+n],u:w["u"+n]}});
         await call(()=>DATA.ensureMap(w.map),null)?.catch(()=>{});
@@ -545,6 +567,7 @@ const UI = (() => {
         if(w.me===0&&S.roster?.[S.me.id]) await this.quiet("gm.roster",null,{uid:S.me.id,team:0});
         this.busy=false; this.close(); this.sel=null; call(()=>MAP.select(null)); this.tab="sheet"; this.render();
         this.toast(`New game on ${mm.name}${LL?`: ${LL.n}`:""}.`,"win");
+        const mine=[...S.units.values()].filter(u=>u.team===(w.me||1)&&u.map===w.map&&!u.in); if(mine.length) call(()=>MAP.flyTo(mine.find(u=>u.role==="sl")?.id||mine[0].id)); // the old view may hold none of the new forces
         if(w.enlist&&w.me&&!this.pc()) setTimeout(()=>this.openEnlist(),400);
       }catch(e){ console.error(e); fail(e?.message||String(e)); }
     },
@@ -581,9 +604,9 @@ const UI = (() => {
     acts:{
       close(){ this.close(); }, howto(){ this.howTo(); }, lobby(){ this.lobby(); }, newGame(){ this.newGame(); },
       tab(b){ this.tab=b.dataset.v; if(b.dataset.sub==="lobby") this.sel=null; this.close(); this.render(); },
-      deselect(){ this.select(null); }, showLobby(){ this.sel=null; call(()=>MAP.select(null)); this.tab="sheet"; this.render(); }, fly(b){ call(()=>MAP.flyTo(b.dataset.v)); if(this.phone()) this.setOpen(false); },
+      deselect(){ this.select(null); }, showLobby(){ this.sel=null; call(()=>MAP.select(null)); this.tab="sheet"; this.render(); }, fly(b){ call(()=>MAP.flyTo(b.dataset.v)); if(this.phone()&&this.open) this.setDrawer("peek"); },
       pick(b){ this.select(b.dataset.v); call(()=>MAP.flyTo(b.dataset.v)); },
-      mine(){ const p=this.pc(); if(!p) return; const mv=this.phone()&&call(()=>MAP.canMove(p),false); this.close(); if(mv) this.setOpen(false); this.select(p.id,{map:mv}); call(()=>MAP.flyTo(p.id)); if(mv) this.toast(`${label(p)} selected: tap the map to move.`); },
+      mine(){ const p=this.pc(); if(!p) return; const mv=this.phone()&&call(()=>MAP.canMove(p),false); this.close(); this.select(p.id); call(()=>MAP.flyTo(p.id)); if(mv) this.toast(`${label(p)} selected: tap the map to move.`); },
       enlist(){ this.close(); if(!this.team()&&!S.me.isDM){ const open=[1,2].filter(n=>this.T(n).ctl==="players"); if(open.length===1){ this.order("join",null,{team:open[0]}).then(r=>{ if(r.ok) this.openEnlist(); }); return; } }
         this.openEnlist(); },
       editpc(){ const u=this.cur()||this.pc(); if(u) this.openEnlist(u); },
@@ -594,7 +617,7 @@ const UI = (() => {
       async do(b){ const u=this.cur()||this.pc(); if(!u) return; const type=b.dataset.type, ps=b.dataset.p||"{}"; const list=call(()=>ORD.actionsFor(u,this.ctx())||[],[]);
         const a=list.find(x=>x.type===type&&JSON.stringify(x.params||{})===ps)||list.find(x=>x.type===type);
         if(!a){ this.toast("That order isn't available now.","fail"); return; } if(a.why){ this.toast(a.why,"fail"); return; }
-        const wasOpen=this.open; const p=await this.paramsFor(a,u); if(wasOpen&&this.phone()) this.setOpen(true); if(!p) return; await this.order(type,u,p); },
+        const was=this.drawer; const p=await this.paramsFor(a,u); if(was!=="closed"&&this.phone()) this.setDrawer(was); if(!p) return; await this.order(type,u,p); },
       die(b){ const v=b.dataset.v, $=s=>this.$(s); const n=clamp(Math.round(+$("#dN")?.value||1),1,20), md=clamp(Math.round(+$("#dMod")?.value||0),-99,99), lbl=($("#dLbl")?.value||"").trim().slice(0,80);
         const expr=v==="2d20"?"2d20":`${n}d${v}${md?sgn(md):""}`; const u=this.cur(); return this.order("roll",u&&this.ctl(u)?u:null,{expr,label:lbl||undefined}); },
       deploy(b){ const n=+b.dataset.n; return this.order("deploy",null,{team:n,name:b.dataset.v}); },

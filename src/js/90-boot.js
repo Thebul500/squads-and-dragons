@@ -73,7 +73,7 @@ const BOOT = {
     if(typeof document!=="undefined"&&document.readyState==="loading") await new Promise(r=>document.addEventListener("DOMContentLoaded",r,{once:true}));
     window.addEventListener("error",e=>this.fail(e.error||e.message));
     window.addEventListener("unhandledrejection",e=>this.fail(e.reason));
-    window.addEventListener("pagehide",()=>{ if(S.isHost) try{ HOST.flush(); }catch(e){} });
+    window.addEventListener("pagehide",()=>HOST.unload());
     if(typeof BUILD_INFO!=="undefined") console.info(`Squads & Dragons ${BUILD_INFO.commit}${BUILD_INFO.dirty?"+":""} (${BUILD_INFO.date})`);
     this.wire();
     this.guard(()=>UI.init());

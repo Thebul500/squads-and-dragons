@@ -141,9 +141,9 @@ const NET = {
     const P=this._pub, V=this._vis; if(!P) return;
     S.game={...clone(DEFAULTS.game),...clone(P.game||{})}; S.turn={...clone(DEFAULTS.turn),...clone(P.turn||{})};
     S.teams=clone(P.teams||DEFAULTS.teams); S.obj=clone(P.obj||{type:"free"}); S.roster=clone(P.roster||{});
-    const mine=V&&Array.isArray(V.units)&&typeof V.team==="number";
+    const mine=V&&Array.isArray(V.units)&&typeof V.team==="number"&&String(V.hs||"")===String(P.hs||""); // a vis doc from an earlier host session may never be rewritten: use pub
     S.units=new Map(clone((mine?V.units:P.units)||[]).filter(u=>u&&u.id).map(u=>[u.id,u]));
-    S.log=clone((mine?V.log:P.log)||[]); S.ledger=[];
+    S.log=clone((mine?V.log:P.log)||[]); S.ledger=[]; if(mine&&V.own&&S.teams[V.team]) Object.assign(S.teams[V.team],clone(V.own));
     syncLayer(); refreshSmokes(); this.status.lastView=Date.now(); this._ensure(); HOOK.doc("view");
   },
   _ensure(){ if(typeof DATA!=="undefined"&&DATA.ensureMap&&S.game?.map&&(DATA.stale?DATA.stale(S.game.map):S.game.map!==TERRAIN.mapId)) Promise.resolve(DATA.ensureMap(S.game.map)).catch(e=>console.warn(e)); },
@@ -153,12 +153,13 @@ const NET = {
     try{ r.on("ping",m=>{ if(m?.sameTab) return; const v=m?.data||{}; if(this.hidePeer(v)) return; if(v.map===S.game.map&&Number.isFinite(+v.x)&&Number.isFinite(+v.y)&&typeof MAP!=="undefined") MAP.showPing({x:+v.x,y:+v.y}); },e=>console.warn(e)); }catch(e){ console.warn(e); }
     try{ r.onPeers(ch=>{ this.peers=ch?.peers||[]; try{ if(typeof MAP!=="undefined") MAP.cursors(this.peers); }catch(e){ console.warn(e); } try{ if(typeof UI!=="undefined") UI.peers(this.peers); }catch(e){ console.warn(e); } },e=>console.warn(e)); }catch(e){ console.warn(e); }
   },
-  ping(p){ if(!this.room||!p) return; const now=Date.now(); if(now-this._pingAt<60) return; this._pingAt=now;
+  // The room reaches every screen, so under fog no one sends a cursor or a ping: the raw data would place the sender's squad (or the GM's hidden units) for anyone reading it.
+  ping(p){ if(!this.room||!p) return; if(S.game.fog) return false; const now=Date.now(); if(now-this._pingAt<60) return; this._pingAt=now;
     this.room.emit("ping",{x:Math.round(+p.x),y:Math.round(+p.y),map:p.map||S.game.map,...this._who()}).catch(()=>{}); },
   _who(){ return {team:this.myTeam(),gm:!!S.me.isDM}; },
-  // Under fog a cursor or ping gives away where its sender is looking: show only your own side's, and never the GM's.
+  // Under fog a cursor or ping gives away where its sender is looking: show only your own side's, and never the GM's (older screens may still send them).
   hidePeer(v){ return !!S.game.fog&&!S.me.isDM&&(!!v?.gm||+v?.team!==this.myTeam()); },
-  presence(patch){ if(!this.room||!patch) return; this._pres={...(this._pres||{}),...patch,...this._who()}; if(this._presT) return;
+  presence(patch){ if(!this.room||!patch) return; this._pres={...(this._pres||{}),...patch,...this._who(),...(S.game.fog?{cur:null}:{})}; if(this._presT) return;
     const go=()=>{ this._presT=null; const p=this._pres; this._pres=null; this._presAt=Date.now(); if(p) this.room.presence(p).catch(()=>{}); };
     const wait=60-(Date.now()-this._presAt); if(wait<=0) go(); else this._presT=setTimeout(go,wait); },
   async narrate(prompt){
@@ -175,6 +176,7 @@ const NET = {
 
 const HOST = {
   AI_DELAY:600,        // ms an AI phase waits so people can see the previous one
+  AUTO_DELAY:900,      // ms an empty Orders or Cleanup phase shows before it advances on its own
   ORDER_TTL:120000,    // add: orders older than this are refused (a closed tab's leftovers)
   APPLY_BY:8000,       // add: an order the sender has (nearly) given up on is refused, not applied (NET.TIMEOUT is 10 s)
   LEASE:30000, LEASE_SLACK:5000, // host lease ttl; the host stops refereeing this long before it would lapse
@@ -232,7 +234,8 @@ const HOST = {
   },
   async _terrain(){ if(typeof DATA==="undefined"||!DATA.ensureMap) return;
     for(let i=0;i<4&&!(TERRAIN.mapId===S.game.map&&TERRAIN.h);i++){ if(i) await sleep(1000*i); await Promise.resolve(DATA.ensureMap(S.game.map)).catch(e=>console.warn(e)); } },
-  terrainReady(){ return typeof DATA==="undefined"||TERRAIN.mapId===S.game.map; },
+  mapReady(){ return typeof DATA==="undefined"||TERRAIN.mapId===S.game.map&&!!LAYERS[S.game.map]; }, // fetched (or failed for good): a solo resume starts ticking before its map loads
+  terrainReady(){ return typeof DATA==="undefined"||TERRAIN.mapId===S.game.map&&!!TERRAIN.h; }, // a failed fetch sets the map with no heights: flat LOS would see through hills
   stop(){
     if(!S.isHost||S.local) return;
     S.isHost=false; W.sink=null; W.stack=[]; this._unsub.forEach(f=>f()); this._unsub=[]; this._pend={};
@@ -318,13 +321,13 @@ const HOST = {
     const gone=[...S.units.values()].filter(u=>(u.kind==="npc"&&u.status==="dead"&&!S.game.npcRespawn&&(u.deadRound??r)<r-5)
       ||(u.kind==="vehicle"&&u.status==="dead"&&(this._wreckSeen[u.id]??r)<r-3));
     gone.forEach(u=>W.del(u)); for(const n of [1,2]) if(gone.some(u=>u.pool&&u.team===n)) syncPool(n); return gone.length; },
-  _visUids(){ const s=new Set(this.seenUids); for(const k in S.roster) if(S.roster[k]) s.add(k); s.delete("local"); return [...s]; },
+  _visUids(){ for(const k in S.roster) if(S.roster[k]) this.seenUids.add(k); const s=new Set(this.seenUids); s.delete("local"); return [...s]; }, // once rostered, a uid keeps getting its (team 0 once removed) view
   fold(){
     if(S.ledger.length<=800) return;
     const keep=new Set(); for(const g of W.stack) for(const op of g.ops) if(op.t==="ledger") keep.add(op.id);
     const old=[], rest=[]; for(const e of S.ledger){ if(old.length<400&&!keep.has(e.id)) old.push(e); else rest.push(e); }
     const sums=new Map();
-    for(const e of old){ if((e.epoch||1)!==(S.teams[e.team]?.epoch||1)) continue; // older epochs no longer count in res()
+    for(const e of old){ // older epochs fold into their own sums: an undone new battle brings its epoch back
       const k=e.team+"|"+e.res+"|"+(e.epoch||1); const s=sums.get(k)||{id:"fold-"+rid(),team:+e.team,res:e.res,delta:0,why:"earlier rounds",epoch:e.epoch||1,ts:e.ts,round:e.round};
       s.delta+=e.delta; s.ts=Math.max(s.ts||0,e.ts||0); s.round=Math.max(s.round||0,e.round||0); sums.set(k,s); }
     S.ledger=[...[...sums.values()].filter(s=>s.delta),...rest]; this.mark("state");
@@ -334,20 +337,23 @@ const HOST = {
   redact(u){ const o={}; for(const k of this.KEEP) if(u[k]!==undefined) o[k]=u[k]; return o; },
   _teamView(team){
     if(this._pc?.[team]) return this._pc[team];
-    const units=visibleUnits(team).map(u=>u.team&&u.team!==team?this.redact(u):u);
+    const units=visibleUnits(team).map(u=>u.team&&u.team!==team?this.redact(u):team&&u.spotted?{...u,spotted:{}}:u); // an own mine or cache doesn't say when the enemy found it
     const fog=S.game.fog, hid=e=>fog||e.priv; // priv: one side's line even without fog (an AT mine going down)
     const log=S.log.filter(e=>!e.secret&&(!hid(e)||!e.team||(team&&(e.team===team||e.tt===team)))).slice(0,60).map(e=>hid(e)&&e.team&&e.team!==team?this._asTarget(e):e);
     const v={units,log}; if(this._pc) this._pc[team]=v; return v;
   },
   // The side on the receiving end learns what hit it and the outcome, not the range, bearing or rolls that would place a hidden shooter.
   _asTarget(e){ return {...e,detail:String(e.detail||"").split(" → ").slice(1).join(" → ").replace(/\s*\([^)]*\)/g,"").replace(/\s*−\d+ armor/g,""),notes:""}; },
-  _teams(){ const o={}; for(const n of [1,2]){ const T=S.teams[n]; o[n]={...T,start:{tickets:res(n,"tickets"),supply:res(n,"supply"),cp:res(n,"cp")},base:T.start}; } return o; },
+  _teams(){ const o={}; for(const n of [1,2]){ const T=S.teams[n]; o[n]={...T,start:{tickets:res(n,"tickets"),supply:res(n,"supply"),cp:res(n,"cp")},base:T.start}; if(S.game.fog) for(const k of this.OWN) delete o[n][k]; } return o; },
+  OWN:["recon","used","wrecks"], // under fog each side's recon circles and vehicle pool go only to its own vis doc
+  _own(team){ const T=S.game.fog&&S.teams[team]; if(!T) return null; const o={}; for(const k of this.OWN) if(T[k]!==undefined) o[k]=T[k]; return o; },
   _obj(){ const O=S.obj; if(O?.type==="Destruction"&&S.game.fog&&Array.isArray(O.phases)) return {...O,phases:O.phases.map(ph=>ph.map(c=>({poly:c.poly})))}; return O; }, // cache spots stay secret under fog
   _cap(doc){ if(JSON.stringify(doc).length>this.SIZE_CAP) doc.log=doc.log.slice(0,20); return doc; },
   projectPublic(){ const v=this._teamView(0);
     return this._cap({v:3,host:S.local?null:S.me.id,build:typeof BUILD_INFO!=="undefined"?BUILD_INFO:null,game:S.game,turn:S.turn,teams:this._teams(),obj:this._obj(),roster:S.roster,units:v.units,log:v.log}); },
   project(team,uid){ const v=this.adminUids.has(uid)?{units:[],log:[]}:this._teamView(+team||0); // admins read dm/* instead
-    return this._cap({v:3,team:+team||0,units:v.units,log:v.log,fb:this.fb[uid]||[],done:this.done[uid]||[],ack:{p:+this.cursors["p:"+uid]||0,g:+this.cursors["g:"+uid]||0}}); },
+    const own=this.adminUids.has(uid)?null:this._own(+team||0);
+    return this._cap({v:3,team:+team||0,units:v.units,log:v.log,...(own?{own}:{}),fb:this.fb[uid]||[],done:this.done[uid]||[],ack:{p:+this.cursors["p:"+uid]||0,g:+this.cursors["g:"+uid]||0}}); },
 
   /* ---------- orders ---------- */
   // Order age is measured on the host's clock: each orders doc carries its writer's clock (ts), and a rewrite seen live gives that
@@ -392,6 +398,11 @@ const HOST = {
   },
 
   /* ---------- clock: AI turns, turn timer, ledger fold ---------- */
+  // Orders and Cleanup leave a human nothing to do against the AI or a GM, so they advance on their own (game.autoPhase, a GM dial).
+  // Not in PvP (squad leaders talk in Orders), not AI vs AI (AI.step plays them) and not while the new-game wizard is setting up.
+  autoPhase(){ const c=n=>S.teams[n]?.ctl;
+    if(S.game.autoPhase===false||S.game.over||S.game.freeMove||phaseTeam()||ORD.held()) return false;
+    if(c(1)===c(2)&&c(1)!=="gm") return false; return !(typeof UI!=="undefined"&&UI.busy); },
   aiTurn(){ if(ORD.held()) return false; const t=phaseTeam(); return t?S.teams[t]?.ctl==="ai":S.teams[1]?.ctl==="ai"&&S.teams[2]?.ctl==="ai"; },
   _later(ms){ if(this._laterT) return; this._laterT=setTimeout(()=>{ this._laterT=null; this.tick(); },Math.max(20,ms)); },
   tick(){
@@ -399,14 +410,19 @@ const HOST = {
     try{
       const rp=roundPhase(); if(rp!==this._rp){ this._rp=rp; this._rpAt=now; }
       for(const u of S.units.values()) if(u.kind==="vehicle"&&u.status==="dead"&&this._wreckSeen[u.id]==null) this._wreckSeen[u.id]=u.deadRound??S.turn.round;
-      if(!S.game.over&&typeof ORD!=="undefined"&&+S.game.turnSeconds>0){
+      const ready=this.mapReady(); // no AI, Cleanup or timer on another map's hills and bases
+      if(ready&&!S.game.over&&typeof ORD!=="undefined"&&+S.game.turnSeconds>0){
         if(!S.turn.phaseStart) W.set("turn",{phaseStart:now});
         const left=ORD.timerLeft(now);
-        if(left!=null&&left<=0&&this._timerRp!==rp){ this._timerRp=rp;
+        const tk=rp+"@"+S.turn.phaseStart; // a phase replayed (Undo + Resume, Set turn) starts a new clock and times out again
+        if(left!=null&&left<=0&&this._timerRp!==tk){ this._timerRp=tk;
           const r=this.applyOrder({oid:rid(),seq:0,type:"phase",actor:null,params:{from:rp},ts:now},this.hostCtx());
           if(r.ok) W.log({kind:"system",actor:"Timer",team:null,result:"narration",text:"Time's up: the phase advances",detail:"",notes:`${S.game.turnSeconds} s per phase`}); }
       }
-      if(!S.game.over&&typeof AI!=="undefined"&&this.aiTurn()&&now-this._aiErrAt>5000){
+      if(ready&&typeof ORD!=="undefined"&&this.autoPhase()){ const wait=this._rpAt+this.AUTO_DELAY-now;
+        if(wait>0) this._later(wait+20);
+        else if(this.applyOrder({oid:rid(),seq:0,type:"phase",actor:null,params:{from:rp},ts:now},this.hostCtx()).ok){ this._rp=roundPhase(); this._rpAt=Date.now(); this._later(Math.min(this.AI_DELAY,this.AUTO_DELAY)+20); } }
+      if(ready&&!S.game.over&&typeof AI!=="undefined"&&this.aiTurn()&&now-this._aiErrAt>5000){
         const rp0=roundPhase(), wait=this._rpAt+this.AI_DELAY-now;
         if(wait>0) this._later(wait+20);
         else { let adv=false;
@@ -423,9 +439,9 @@ const HOST = {
   async migrateV2(){
     const db=NET.db; const gs=db?await db.doc(PATHS.v2.game).get():null;
     if(!gs||!gs.exists){ this.initDefaults(); return false; }
-    const all=async q=>{ try{ return (await q.get()).docs.map(x=>({...clone(x.data()),id:x.id})); }catch(e){ console.warn(e); return []; } };
+    const all=async q=>(await q.get()).docs.map(x=>({...clone(x.data()),id:x.id})); // a failed read aborts the start (the next lease renewal retries): an empty board would be saved over the v2 game
     const [toks,hid,pls,rls]=await Promise.all([all(db.collection(PATHS.v2.tokens)),all(db.collection(PATHS.v2.hidden)),all(db.collection(PATHS.v2.players)),
-      all(db.collection(PATHS.v2.rolls).orderBy("ts","desc").limit(60))]);
+      all(db.collection(PATHS.v2.rolls).orderBy("ts","desc").limit(60)).catch(e=>{ console.warn(e); return []; })]); // old rolls are only log history
     this.fromV2(clone(gs.data()),toks,hid,pls,rls); return true;
   },
   fromV2(d,toks=[],hid=[],pls=[],rls=[]){
@@ -470,7 +486,8 @@ const HOST = {
         if(!["none","light","hard"].includes(u.cover)) u.cover="none"; u.supp=num(u.supp,0); if(!u.used||typeof u.used!=="object") u.used={};
       } else if(t.kind==="vehicle"){
         const vt=VMAP[t.vtype]||(VEH[t.vtype]?t.vtype:"apc");
-        u=makeVehicle(team||1,vt,{x,y},{id:t.id,map}); u.team=team;
+        const pl=t.name&&team?unitData(team)?.v?.find(e=>e[0]===t.name):null; // v2 deployed pool vehicles under their pool name: keep the slot tagged so recounts hold it
+        u=makeVehicle(team||1,vt,{x,y},{id:t.id,map,...(pl?{pool:pl[0],tvalue:pl[3],respawnMin:pl[5]}:{})}); u.team=team;
         if(t.name) u.name=String(t.name).slice(0,32); if(num(t.tickets,null)!=null) u.tvalue=+t.tickets;
         const oldMax=num(t.maxHp,0)||u.maxHp, dead=t.status==="dead"||num(t.hp,1)<=0;
         u.status=dead?"dead":"active"; u.hp=dead?0:clamp(Math.round(num(t.hp,oldMax)/oldMax*u.maxHp),1,u.maxHp);
@@ -542,4 +559,7 @@ const HOST = {
     catch(e){ console.warn("solo load failed",e); return false; }
   },
   clearLocal(){ try{ localStorage.removeItem(this.LOCAL_KEY); }catch(e){} },
+  // Leaving the page writes only what is still waiting: a solo table saves on every change, so writing it again at unload
+  // would put back a save the player just cleared.
+  unload(){ if(!S.isHost||S.local&&!this._schedT) return; try{ this.flush(); }catch(e){} },
 };
