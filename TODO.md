@@ -1,6 +1,6 @@
 # v3 overhaul: TODO
 
-Work happens on the `v3-overhaul` branch. `main` and the live artifact still run v2 until this ships.
+v3.0.0 shipped: merged to `main` and live on the artifact. All items below are done; the open balance notes are in item 9.
 
 ## Done
 - [x] Read the full FIREFIGHT sheet (Weapons, Vehicle Stats, Vehicle Rules, Squad Roster, GM Toolkit). The sheet is the source of truth; board numbers that conflict with it were replaced.
